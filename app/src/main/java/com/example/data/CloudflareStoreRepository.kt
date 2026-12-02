@@ -1,0 +1,242 @@
+package com.example.data
+
+import android.content.Context
+import com.example.model.*
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
+import org.json.JSONObject
+
+/**
+ * D1-backed Store repository. Only operations with an implemented Worker contract are enabled.
+ * Legacy admin-only finance/fraud controls intentionally fail closed until their API routes exist.
+ */
+class CloudflareStoreRepository(context: Context) : StoreDataSource {
+    private val api = ChutkiApiClient(context)
+    private var cachedSession = AuthSession()
+
+    override val authUidFlow: Flow<String?> = authSessionFlow.map { it.uid }
+    override val authSessionFlow: Flow<AuthSession> = flow {
+        while (true) {
+            val session = if (api.isSignedIn) runCatching {
+                val user = api.getCurrentUser().optJSONObject("user") ?: JSONObject()
+                AuthSession(
+                    uid = user.optString("id").takeIf { it.isNotBlank() },
+                    email = user.optString("email"),
+                    isEmailVerified = true
+                )
+            }.getOrElse {
+                if (it is ChutkiApiException && it.httpStatus == 401) api.signOut()
+                AuthSession()
+            } else AuthSession()
+            cachedSession = session
+            emit(session)
+            delay(5_000)
+        }
+    }
+
+    override suspend fun signIn(email: String, password: String): Result<String> = runCatching {
+        val result = api.login(email, password)
+        val user = result.optJSONObject("user") ?: error("Invalid login response")
+        val uid = user.optString("id")
+        require(uid.isNotBlank()) { "User ID missing from login response" }
+        cachedSession = AuthSession(uid = uid, email = user.optString("email"), isEmailVerified = true)
+        uid
+    }
+
+    override suspend fun signInWithGoogleIdToken(idToken: String): Result<AuthSession> =
+        Result.failure(UnsupportedOperationException("Google login is not connected to the Cloudflare Worker. Use email and password."))
+
+    override suspend fun sendEmailVerification(): Result<Unit> =
+        Result.failure(UnsupportedOperationException("Email verification route is not configured on the Worker."))
+
+    override suspend fun reloadEmailVerification(): Result<AuthSession> =
+        runCatching {
+            val user = api.getCurrentUser().optJSONObject("user") ?: JSONObject()
+            AuthSession(user.optString("id"), user.optString("email"), true)
+        }
+
+    override suspend fun sendPasswordResetEmail(email: String): Result<Unit> =
+        Result.failure(UnsupportedOperationException("Store password reset route is not configured yet."))
+
+    override suspend fun registerStore(name: String, email: String, cuisine: String, address: String, phone: String, upiId: String, password: String, lat: Double, lng: Double): Result<String> =
+        Result.failure(UnsupportedOperationException("Store self-registration is not exposed by the Worker. Admin must create the Store owner account first."))
+
+    override fun signOut() {
+        api.signOut()
+        cachedSession = AuthSession()
+    }
+
+    override fun observeStoreProfile(uid: String): Flow<StoreProfile> = flow {
+        while (true) {
+            val store = runCatching { api.getStoreProfile().optJSONObject("store") }.getOrNull()
+            if (store != null) emit(
+                StoreProfile(
+                    name = store.optString("name"),
+                    email = api.getCurrentUser().optJSONObject("user")?.optString("email").orEmpty(),
+                    cuisine = store.optString("cuisine"),
+                    address = store.optString("address"),
+                    phone = store.optString("phone"),
+                    upiId = store.optString("upi_id"),
+                    isOpen = store.optInt("is_open") == 1,
+                    hours = store.optString("hours", "7:00 AM - 9:00 PM"),
+                    imageUrl = store.optString("image_url"),
+                    approved = store.optInt("approved") == 1,
+                    suspended = store.optInt("suspended") == 1,
+                    adminNote = store.optString("admin_note"),
+                    lat = store.optDouble("latitude", 26.4524),
+                    lng = store.optDouble("longitude", 89.9723),
+                    locationLink = store.optString("location_link")
+                )
+            )
+            delay(POLL_MS)
+        }
+    }
+
+    override fun observeAllStores(): Flow<Map<String, StoreProfile>> = flowOfEmpty()
+    override fun observeStoreOrders(uid: String): Flow<List<StoreOrder>> = flow {
+        while (true) {
+            val orders = runCatching { api.getOrders().optJSONArray("orders") }.getOrNull()
+            emit(buildList {
+                if (orders != null) for (i in 0 until orders.length()) {
+                    val o = orders.optJSONObject(i) ?: continue
+                    val itemsJson = o.optJSONArray("items")
+                    val items = buildList {
+                        if (itemsJson != null) for (j in 0 until itemsJson.length()) {
+                            val item = itemsJson.optJSONObject(j) ?: continue
+                            add(OrderItem(
+                                itemId = item.optString("product_id"),
+                                name = item.optString("product_name"),
+                                qty = item.optInt("quantity", 1),
+                                price = item.optLong("unit_price_paise") / 100.0
+                            ))
+                        }
+                    }
+                    add(StoreOrder(
+                        orderId = o.optString("id"),
+                        restaurantId = o.optString("store_id"),
+                        customerUid = o.optString("customer_id"),
+                        deliveryUid = o.optString("rider_id"),
+                        status = o.optString("status").uppercase(),
+                        paymentMode = o.optString("payment_method").uppercase(),
+                        paymentStatus = o.optString("payment_status"),
+                        address = o.optString("customer_address"),
+                        phone = o.optString("customer_phone"),
+                        subtotalAmount = o.optLong("subtotal_paise") / 100.0,
+                        totalAmount = o.optLong("total_paise") / 100.0,
+                        createdAt = parseTime(o.optString("created_at")),
+                        updatedAt = parseTime(o.optString("updated_at")),
+                        items = items,
+                        cancelReason = o.optString("cancel_reason")
+                    ))
+                }
+            })
+            delay(POLL_MS)
+        }
+    }
+
+    override fun observeIncomingKotOrders(uid: String): Flow<StoreOrder> =
+        observeStoreOrders(uid).map { it.firstOrNull { order -> order.status in setOf("PLACED", "CONFIRMED") } ?: StoreOrder() }
+    override fun observeAllOrders(): Flow<List<StoreOrder>> = flow { emit(emptyList()) }
+
+    override fun observeStoreProducts(uid: String): Flow<List<ProductItem>> = flow {
+        while (true) {
+            val products = runCatching { api.getProducts().optJSONArray("products") }.getOrNull()
+            emit(buildList {
+                if (products != null) for (i in 0 until products.length()) {
+                    val p = products.optJSONObject(i) ?: continue
+                    add(ProductItem(
+                        itemId = p.optString("id"),
+                        name = p.optString("name"),
+                        price = p.optLong("price_paise") / 100.0,
+                        sellingPrice = p.optLong("price_paise") / 100.0,
+                        description = p.optString("description"),
+                        imageUrl = p.optString("image_key"),
+                        available = p.optInt("active", 1) == 1,
+                        stockQty = p.optInt("stock")
+                    ))
+                }
+            })
+            delay(POLL_MS)
+        }
+    }
+
+    override fun observeDeliveryRiders(): Flow<Map<String, DeliveryRider>> = flowOfEmpty()
+    override fun observeCustomers(): Flow<Map<String, CustomerRecord>> = flowOfEmpty()
+    override fun observeAdminSettings(): Flow<AdminSettings> = flow { emit(AdminSettings()) }
+    override fun observeCommissionRules(): Flow<CommissionRules> = flow { emit(CommissionRules()) }
+    override fun observeStoreEarningsLedger(uid: String): Flow<Map<String, OrderEarningsLedgerEntry>> = flowOfEmpty()
+    override fun observeAllEarningsLedger(): Flow<Map<String, OrderEarningsLedgerEntry>> = flowOfEmpty()
+    override fun observeStorePayouts(uid: String): Flow<List<StorePayout>> = flow { emit(emptyList()) }
+    override fun observeStoreFeedbacks(uid: String): Flow<List<StoreFeedback>> = flow { emit(emptyList()) }
+
+    override suspend fun toggleStoreOpen(uid: String, isOpen: Boolean): Result<Unit> = apiResult { api.setStoreOpen(isOpen) }
+    override suspend fun updateStoreProfile(uid: String, updates: Map<String, Any>): Result<Unit> = apiResult {
+        api.updateStoreProfile(JSONObject().apply {
+            updates.forEach { (key, value) ->
+                val wireKey = when (key) {
+                    "upiId" -> "upi_id"; "imageUrl" -> "image_url"; "locationLink" -> "location_link"
+                    else -> key
+                }
+                put(wireKey, value)
+            }
+        })
+    }
+    override suspend fun updateOrderStatus(orderId: String, newStatus: String, pickupOtpIfNeeded: String?): Result<Unit> = apiResult {
+        when (newStatus.lowercase()) {
+            "confirmed", "preparing" -> api.updateOrderStatus(orderId, newStatus.lowercase())
+            "ready_for_pickup", "ready for pickup" -> api.markOrderReady(orderId)
+            else -> throw UnsupportedOperationException("This order transition is Admin/Rider controlled.")
+        }
+    }
+    override suspend fun rejectOrder(orderId: String, reason: String): Result<Unit> = apiResult { api.rejectOrder(orderId, reason) }
+
+    override suspend fun reportOrderSpam(orderId: String, storeId: String, customerUid: String, phone: String, reason: String, riskScore: Int): Result<Unit> = unsupported()
+    override suspend fun clearOrderSpamFlag(orderId: String): Result<Unit> = unsupported()
+    override suspend fun syncOrderEarningsLedger(entry: OrderEarningsLedgerEntry): Result<Unit> = unsupported()
+    override suspend fun saveGlobalCommissionSettings(globalPercent: Double, globalRuleEnabled: Boolean, allowLossMakingProducts: Boolean): Result<Unit> = unsupported()
+    override suspend fun saveStoreCommissionRule(storeId: String, storeName: String, percent: Double, enabled: Boolean): Result<Unit> = unsupported()
+    override suspend fun deleteStoreCommissionRule(storeId: String): Result<Unit> = unsupported()
+    override suspend fun saveCategoryCommissionRule(categoryId: String, categoryName: String, percent: Double, enabled: Boolean): Result<Unit> = unsupported()
+    override suspend fun deleteCategoryCommissionRule(categoryId: String): Result<Unit> = unsupported()
+    override suspend fun saveProductCommissionRule(productId: String, storeId: String, productName: String, percent: Double, enabled: Boolean): Result<Unit> = unsupported()
+    override suspend fun deleteProductCommissionRule(productId: String): Result<Unit> = unsupported()
+
+    override suspend fun saveProduct(uid: String, itemId: String?, itemData: Map<String, Any>): Result<Unit> = apiResult {
+        val payload = JSONObject().apply {
+            put("name", itemData["name"] ?: "")
+            put("description", itemData["description"] ?: "")
+            put("price", itemData["sellingPrice"] ?: itemData["price"] ?: 0)
+            put("stock", itemData["stockQty"] ?: 0)
+            put("image_key", itemData["imageUrl"] ?: "")
+        }
+        if (itemId.isNullOrBlank()) api.createProduct(payload) else api.updateProduct(itemId, payload)
+    }
+    override suspend fun toggleProductStock(uid: String, itemId: String, available: Boolean): Result<Unit> =
+        updateProductStockQty(uid, itemId, if (available) 1 else 0)
+    override suspend fun deleteProduct(uid: String, itemId: String): Result<Unit> = apiResult { api.deleteProduct(itemId) }
+    override suspend fun setInventoryApproval(uid: String, itemId: String, approved: Boolean): Result<Unit> = unsupported()
+    override suspend fun setInventoryFlag(uid: String, itemId: String, flagged: Boolean, reason: String): Result<Unit> = unsupported()
+    override suspend fun updateProductStockQty(uid: String, itemId: String, stockQty: Int): Result<Unit> = apiResult {
+        val product = api.getProducts().optJSONArray("products")?.let { arr ->
+            (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }.firstOrNull { it.optString("id") == itemId }
+        } ?: error("Product not found")
+        api.updateProduct(itemId, JSONObject()
+            .put("name", product.optString("name"))
+            .put("description", product.optString("description"))
+            .put("price", product.optLong("price_paise") / 100.0)
+            .put("stock", stockQty.coerceAtLeast(0))
+            .put("image_key", product.optString("image_key")))
+    }
+    override suspend fun quickSeedProducts(uid: String, rules: CommissionRules): Result<Unit> = unsupported()
+    override suspend fun requestPayout(payout: Map<String, Any>): Result<Unit> = unsupported()
+    override suspend fun submitFeedback(feedback: Map<String, Any>): Result<Unit> = unsupported()
+
+    private suspend fun apiResult(block: suspend () -> JSONObject): Result<Unit> = runCatching { block(); Unit }
+    private fun <T> unsupported(): Result<T> = Result.failure(UnsupportedOperationException("This feature's Cloudflare D1 API is not implemented yet; no Firebase fallback is used."))
+    private fun <T> flowOfEmpty(): Flow<T> = flow { }
+    private fun parseTime(value: String): Long = runCatching { java.time.Instant.parse(value).toEpochMilli() }.getOrDefault(0L)
+
+    companion object { private const val POLL_MS = 5_000L }
+}
