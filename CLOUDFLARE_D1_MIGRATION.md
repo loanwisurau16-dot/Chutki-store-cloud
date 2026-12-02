@@ -30,6 +30,8 @@ The Store client must not assume these routes cover the whole legacy app. In par
 
 ## Remaining migration gates
 
+0. The current Android `applicationId` is still `com.gossaigaon.store`; the requested target is `com.chutki.store`. Change it only after removing/updating the matching Firebase Google Services configuration, otherwise Gradle's Google Services task will fail and existing installs will not update in place.
+
 1. Add a public, validated Store registration route to the Worker; current generic registration is not a safe Store registration contract.
 2. Expand Worker APIs for profile fields, order lifecycle, inventory approval/flags, stock quantity, settings, commission rules, earnings ledger, payouts, feedback, rider/customer operational data, and security events.
 3. Port Android `StoreRepository` and ViewModel to the Worker APIs; use bounded polling or refresh for updates (no direct D1 access from APK).
