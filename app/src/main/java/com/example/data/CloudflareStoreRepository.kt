@@ -62,8 +62,20 @@ class CloudflareStoreRepository(context: Context) : StoreDataSource {
     override suspend fun sendPasswordResetEmail(email: String): Result<Unit> =
         Result.failure(UnsupportedOperationException("Store password reset route is not configured yet."))
 
-    override suspend fun registerStore(name: String, email: String, cuisine: String, address: String, phone: String, upiId: String, password: String, lat: Double, lng: Double): Result<String> =
-        Result.failure(UnsupportedOperationException("Store self-registration is not exposed by the Worker. Admin must create the Store owner account first."))
+    override suspend fun registerStore(name: String, email: String, cuisine: String, address: String, phone: String, upiId: String, password: String, lat: Double, lng: Double): Result<String> = runCatching {
+        val response = api.submitStoreApplication(JSONObject()
+            .put("name", name.trim())
+            .put("email", email.trim())
+            .put("cuisine", cuisine.trim())
+            .put("address", address.trim())
+            .put("phone", phone.filter { it.isDigit() }.takeLast(10))
+            .put("upi_id", upiId.trim())
+            .put("password", password)
+            .put("latitude", lat)
+            .put("longitude", lng))
+        response.optString("applicationId").takeIf { it.isNotBlank() }
+            ?: throw ChutkiApiException(response.optString("message").ifBlank { "Application was not accepted." })
+    }
 
     override fun signOut() {
         api.signOut()
