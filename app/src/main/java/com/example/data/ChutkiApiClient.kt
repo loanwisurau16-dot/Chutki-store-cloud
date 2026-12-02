@@ -61,6 +61,21 @@ class ChutkiApiClient(context: Context) {
 
     suspend fun getOrders(): JSONObject = get("/api/store/orders")
 
+    suspend fun updateOrderStatus(orderId: String, status: String): JSONObject =
+        post(
+            "/api/store/orders/status",
+            JSONObject().put("order_id", orderId).put("status", status)
+        )
+
+    suspend fun rejectOrder(orderId: String, reason: String): JSONObject =
+        post(
+            "/api/store/orders/reject",
+            JSONObject().put("order_id", orderId).put("reason", reason)
+        )
+
+    suspend fun setStoreOpen(isOpen: Boolean): JSONObject =
+        post("/api/store/open-status", JSONObject().put("is_open", isOpen))
+
     suspend fun markOrderReady(orderId: String): JSONObject =
         post("/api/store/orders/ready-for-pickup", JSONObject().put("order_id", orderId))
 
