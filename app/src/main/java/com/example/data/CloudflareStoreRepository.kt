@@ -17,7 +17,6 @@ class CloudflareStoreRepository(context: Context) : StoreDataSource {
     private val api = ChutkiApiClient(context)
     private var cachedSession = AuthSession()
 
-    override val authUidFlow: Flow<String?> = authSessionFlow.map { it.uid }
     override val authSessionFlow: Flow<AuthSession> = flow {
         while (true) {
             val session = if (api.isSignedIn) runCatching {
@@ -36,6 +35,8 @@ class CloudflareStoreRepository(context: Context) : StoreDataSource {
             delay(5_000)
         }
     }
+
+    override val authUidFlow: Flow<String?> = authSessionFlow.map { it.uid }
 
     override suspend fun signIn(email: String, password: String): Result<String> = runCatching {
         val result = api.login(email, password)
