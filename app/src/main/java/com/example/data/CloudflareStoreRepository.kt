@@ -6,6 +6,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.filterNotNull
 import org.json.JSONObject
 
 /**
@@ -137,7 +138,9 @@ class CloudflareStoreRepository(context: Context) : StoreDataSource {
     }
 
     override fun observeIncomingKotOrders(uid: String): Flow<StoreOrder> =
-        observeStoreOrders(uid).map { it.firstOrNull { order -> order.status in setOf("PLACED", "CONFIRMED") } ?: StoreOrder() }
+        observeStoreOrders(uid)
+            .map { orders -> orders.firstOrNull { it.status in setOf("PLACED", "CONFIRMED") } }
+            .filterNotNull()
     override fun observeAllOrders(): Flow<List<StoreOrder>> = flow { emit(emptyList()) }
 
     override fun observeStoreProducts(uid: String): Flow<List<ProductItem>> = flow {
