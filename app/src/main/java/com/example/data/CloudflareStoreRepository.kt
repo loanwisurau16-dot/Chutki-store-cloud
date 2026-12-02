@@ -176,15 +176,27 @@ class CloudflareStoreRepository(context: Context) : StoreDataSource {
 
     override suspend fun toggleStoreOpen(uid: String, isOpen: Boolean): Result<Unit> = apiResult { api.setStoreOpen(isOpen) }
     override suspend fun updateStoreProfile(uid: String, updates: Map<String, Any>): Result<Unit> = apiResult {
-        api.updateStoreProfile(JSONObject().apply {
-            updates.forEach { (key, value) ->
-                val wireKey = when (key) {
-                    "upiId" -> "upi_id"; "imageUrl" -> "image_url"; "locationLink" -> "location_link"
-                    else -> key
-                }
-                put(wireKey, value)
+        val current = api.getStoreProfile().optJSONObject("store") ?: JSONObject()
+        val payload = JSONObject()
+            .put("name", current.optString("name"))
+            .put("address", current.optString("address"))
+            .put("latitude", current.optDouble("latitude", 26.4524))
+            .put("longitude", current.optDouble("longitude", 89.9723))
+            .put("phone", current.optString("phone"))
+            .put("cuisine", current.optString("cuisine"))
+            .put("upi_id", current.optString("upi_id"))
+            .put("hours", current.optString("hours"))
+            .put("image_url", current.optString("image_url"))
+            .put("location_link", current.optString("location_link"))
+        updates.forEach { (key, value) ->
+            val wireKey = when (key) {
+                "upiId" -> "upi_id"; "imageUrl" -> "image_url"; "locationLink" -> "location_link"
+                "lat" -> "latitude"; "lng" -> "longitude"; "isOpen" -> "is_open"
+                else -> key
             }
-        })
+            payload.put(wireKey, value)
+        }
+        api.updateStoreProfile(payload)
     }
     override suspend fun updateOrderStatus(orderId: String, newStatus: String, pickupOtpIfNeeded: String?): Result<Unit> = apiResult {
         when (newStatus.lowercase()) {
