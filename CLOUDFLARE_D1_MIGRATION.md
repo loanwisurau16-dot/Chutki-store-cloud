@@ -23,8 +23,10 @@ The Store client must not assume these routes cover the whole legacy app. In par
 ## Work started in this branch
 
 - Added `ChutkiApiClient.kt` as the HTTP/JWT transport layer.
-- Added an Android Gradle build workflow.
-- Kept the existing Firebase implementation intact for now so this branch remains buildable while each feature is migrated and verified.
+- Added an Android Gradle build workflow and a non-secret `.env.example` so Gradle configuration is reproducible in CI.
+- Generated a temporary CI-only debug keystore during the workflow; no signing key was committed.
+- Latest debug APK build on this branch passed (2026-12-02, workflow run `46844029940`).
+- Kept the existing Firebase implementation intact for now; the API client is not yet wired into `StoreRepository` or the embedded HTML UI.
 
 ## Remaining migration gates
 
