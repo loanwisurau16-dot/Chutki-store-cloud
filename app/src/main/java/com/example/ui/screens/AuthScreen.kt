@@ -679,7 +679,7 @@ fun AuthScreen(
                                 }
                             }
                             Text(
-                                text = "A verification link will be sent to your store email upon registration.",
+                                text = "Your application will be reviewed by Admin. Store login is enabled only after approval.",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = TextMuted
                             )
