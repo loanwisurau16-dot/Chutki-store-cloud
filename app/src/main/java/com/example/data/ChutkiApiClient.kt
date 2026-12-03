@@ -59,6 +59,7 @@ class ChutkiApiClient(context: Context) {
             .putString(KEY_EMAIL, user.optString("email"))
             .putString(KEY_NAME, user.optString("name"))
             .apply()
+        invalidateEarningsCache()
         result
     }
 
@@ -96,6 +97,7 @@ class ChutkiApiClient(context: Context) {
 
     suspend fun markOrderReady(orderId: String): JSONObject =
         post("/api/store/orders/ready-for-pickup", JSONObject().put("order_id", orderId))
+            .also { invalidateEarningsCache() }
 
     // These three Store screens consume the same earnings payload. Coalesce their
     // polling into a short in-memory cache to avoid duplicate D1 reads on tab startup.
@@ -157,6 +159,7 @@ class ChutkiApiClient(context: Context) {
         delete("/api/store/products/${encodePathSegment(productId)}")
 
     fun signOut() {
+        invalidateEarningsCache()
         preferences.edit().clear().apply()
     }
 
