@@ -739,7 +739,7 @@ private fun RuntimeIntegrityAuditCard(
             AuditLine("ADB Backup Extraction", "Blocked (allowBackup=false)", true)
             AuditLine("KOT Print WebView Sandbox", "JS & File Access Disabled", true)
             AuditLine("Login Brute-Force Guard", "5-Try Cooldown Lockout Active", true)
-            AuditLine("URL & Firebase Key Sanitizer", if (config.strictLinkSanitizer) "Strict Mode Active" else "Standard Mode", config.strictLinkSanitizer)
+            AuditLine("URL & Database Key Sanitizer", if (config.strictLinkSanitizer) "Strict Mode Active" else "Standard Mode", config.strictLinkSanitizer)
             AuditLine(
                 "Device Root / Hook / Debugger",
                 if (posture.runtimeTamperDetected) {
