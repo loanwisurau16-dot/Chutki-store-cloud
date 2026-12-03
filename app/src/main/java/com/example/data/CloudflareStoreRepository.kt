@@ -371,7 +371,7 @@ class CloudflareStoreRepository(context: Context) : StoreDataSource {
     override suspend fun saveProductCommissionRule(productId: String, storeId: String, productName: String, percent: Double, enabled: Boolean): Result<Unit> = unsupported()
     override suspend fun deleteProductCommissionRule(productId: String): Result<Unit> = unsupported()
 
-    override suspend fun saveProduct(uid: String, itemId: String?, itemData: Map<String, Any>): Result<Unit> = apiResult {
+    override suspend fun uploadProductImage(dataUrl: String): Result<String> = apiResult { api.uploadProductImage(dataUrl) }\n\n    override suspend fun saveProduct(uid: String, itemId: String?, itemData: Map<String, Any>): Result<Unit> = apiResult {
         val payload = JSONObject().apply {
             put("name", itemData["name"] ?: "")
             put("description", itemData["description"] ?: "")
