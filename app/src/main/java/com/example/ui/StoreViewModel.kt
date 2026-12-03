@@ -1029,7 +1029,7 @@ class StoreViewModel(
                     payload["imageUrl"] = uploadedUrl
                     saveProductPayload(state.uid, itemId, payload, onDone)
                 }.onFailure { error ->
-                    showToast("D1 photo upload failed: ${error.localizedMessage}", ToastKind.DANGER)
+                    showToast("Product photo upload failed: ${error.localizedMessage}", ToastKind.DANGER)
                 }
             } else {
                 if (cleanImg.length > 500 || !cleanImg.startsWith("https://")) {
