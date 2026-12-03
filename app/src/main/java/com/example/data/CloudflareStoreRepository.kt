@@ -374,16 +374,28 @@ class CloudflareStoreRepository(context: Context) : StoreDataSource {
     override suspend fun uploadProductImage(dataUrl: String): Result<String> = runCatching { api.uploadProductImage(dataUrl) }
 
     override suspend fun saveProduct(uid: String, itemId: String?, itemData: Map<String, Any>): Result<Unit> = apiResult {
+        // Updates can be partial (for example, price recalculation). Merge with the
+        // current D1 product so omitted fields never erase its image or catalog data.
+        val existing = if (itemId.isNullOrBlank()) null else {
+            val products = api.getProducts().optJSONArray("products")
+            (0 until (products?.length() ?: 0))
+                .mapNotNull { products?.optJSONObject(it) }
+                .firstOrNull { it.optString("id") == itemId }
+                ?: error("Product not found; refresh the catalog and retry.")
+        }
+        val currentPrice = (existing?.optLong("price_paise") ?: 0L) / 100.0
+        val currentMrp = (existing?.optLong("mrp_paise") ?: existing?.optLong("price_paise") ?: 0L) / 100.0
         val payload = JSONObject().apply {
-            put("name", itemData["name"] ?: "")
-            put("description", itemData["description"] ?: "")
-            put("price", itemData["sellingPrice"] ?: itemData["price"] ?: 0)
-            put("mrp", itemData["mrp"] ?: itemData["price"] ?: itemData["sellingPrice"] ?: 0)
-            put("discount_percent", itemData["discountPercent"] ?: 0)
-            put("category", itemData["category"] ?: "")
-            put("search_keywords", itemData["searchKeywords"] ?: "")
-            put("stock", itemData["stockQty"] ?: 0)
-            put("image_key", itemData["imageUrl"] ?: "")
+            put("name", itemData["name"] ?: existing?.optString("name").orEmpty())
+            put("description", itemData["description"] ?: existing?.optString("description").orEmpty())
+            put("price", itemData["sellingPrice"] ?: itemData["price"] ?: currentPrice)
+            put("mrp", itemData["mrp"] ?: if (currentMrp > 0) currentMrp else (itemData["price"] ?: itemData["sellingPrice"] ?: 0))
+            put("discount_percent", itemData["discountPercent"] ?: (existing?.optInt("discount_percent") ?: 0))
+            put("category", itemData["category"] ?: existing?.optString("category").orEmpty())
+            put("search_keywords", itemData["searchKeywords"] ?: existing?.optString("search_keywords").orEmpty())
+            put("stock", itemData["stockQty"] ?: (existing?.optInt("stock") ?: 0))
+            put("available", itemData["available"] ?: ((existing?.optInt("available", 1) ?: 1) == 1))
+            put("image_key", itemData["imageUrl"] ?: existing?.optString("image_key").orEmpty())
         }
         if (itemId.isNullOrBlank()) api.createProduct(payload) else api.updateProduct(itemId, payload)
     }
