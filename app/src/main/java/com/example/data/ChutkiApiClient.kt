@@ -8,6 +8,8 @@ import java.net.HttpURLConnection
 import java.net.URL
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /**
  * Cloudflare Worker client for the Chutki Store app.
@@ -16,6 +18,14 @@ import kotlinx.coroutines.withContext
  * keeps the JWT in private app preferences and never accepts a D1 credential.
  */
 class ChutkiApiClient(context: Context) {
+    private val earningsMutex = Mutex()
+    @Volatile private var cachedEarningsPayload: JSONObject? = null
+    @Volatile private var cachedEarningsAtMs: Long = 0L
+
+    private fun invalidateEarningsCache() {
+        cachedEarningsPayload = null
+        cachedEarningsAtMs = 0L
+    }
     private val preferences = context.applicationContext.getSharedPreferences(
         "chutki_store_cloudflare_session",
         Context.MODE_PRIVATE
@@ -73,13 +83,13 @@ class ChutkiApiClient(context: Context) {
         post(
             "/api/store/orders/status",
             JSONObject().put("order_id", orderId).put("status", status)
-        )
+        ).also { invalidateEarningsCache() }
 
     suspend fun rejectOrder(orderId: String, reason: String): JSONObject =
         post(
             "/api/store/orders/reject",
             JSONObject().put("order_id", orderId).put("reason", reason)
-        )
+        ).also { invalidateEarningsCache() }
 
     suspend fun setStoreOpen(isOpen: Boolean): JSONObject =
         post("/api/store/open-status", JSONObject().put("is_open", isOpen))
@@ -87,7 +97,21 @@ class ChutkiApiClient(context: Context) {
     suspend fun markOrderReady(orderId: String): JSONObject =
         post("/api/store/orders/ready-for-pickup", JSONObject().put("order_id", orderId))
 
-    suspend fun getEarnings(): JSONObject = get("/api/store/earnings")
+    // These three Store screens consume the same earnings payload. Coalesce their
+    // polling into a short in-memory cache to avoid duplicate D1 reads on tab startup.
+    suspend fun getEarnings(): JSONObject = withContext(Dispatchers.IO) {
+        earningsMutex.withLock {
+            val now = System.currentTimeMillis()
+            val cached = cachedEarningsPayload
+            if (cached != null && now - cachedEarningsAtMs < EARNINGS_CACHE_TTL_MS) {
+                return@withLock JSONObject(cached.toString())
+            }
+            val fresh = request("GET", "/api/store/earnings")
+            cachedEarningsPayload = JSONObject(fresh.toString())
+            cachedEarningsAtMs = now
+            JSONObject(fresh.toString())
+        }
+    }
 
     suspend fun getPayouts(): JSONObject = get("/api/store/payouts")
 
@@ -113,6 +137,7 @@ class ChutkiApiClient(context: Context) {
 
     suspend fun requestPayout(amount: Double): JSONObject =
         post("/api/store/payouts", JSONObject().put("amount", amount))
+            .also { invalidateEarningsCache() }
 
     suspend fun uploadProductImage(dataUrl: String): String = withContext(Dispatchers.IO) {
         val result = request("POST", "/api/store/images", JSONObject().put("data_url", dataUrl))
@@ -209,6 +234,7 @@ class ChutkiApiClient(context: Context) {
         private const val KEY_NAME = "name"
         private const val CONNECT_TIMEOUT_MS = 15_000
         private const val READ_TIMEOUT_MS = 20_000
+        private const val EARNINGS_CACHE_TTL_MS = 5_000L
     }
 }
 
