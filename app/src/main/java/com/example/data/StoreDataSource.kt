@@ -59,7 +59,7 @@ interface StoreDataSource {
     fun observeStoreFeedbacks(uid: String): Flow<List<StoreFeedback>>
     suspend fun toggleStoreOpen(uid: String, isOpen: Boolean): Result<Unit>
     suspend fun updateStoreProfile(uid: String, updates: Map<String, Any>): Result<Unit>
-    suspend fun updateOrderStatus(orderId: String, newStatus: String, pickupOtpIfNeeded: String? = null): Result<Unit>
+    suspend fun updateOrderStatus(orderId: String, newStatus: String, pickupOtpIfNeeded: String? = null): Result<String?>
     suspend fun rejectOrder(orderId: String, reason: String): Result<Unit>
     suspend fun reportOrderSpam(
         orderId: String,
