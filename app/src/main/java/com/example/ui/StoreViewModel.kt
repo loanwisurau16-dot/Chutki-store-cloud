@@ -438,7 +438,7 @@ class StoreViewModel(
             _runtimeTamperState.value = SecurityGuard.inspectRuntimeTamper()
         }
 
-        // Real-time Firebase RTDB ChildEventListener for incoming KOT orders:
+        // Cloudflare D1 polling for incoming KOT orders:
         // fires an immediate sound chime + visual KOT toast notification on arrival.
         viewModelScope.launch {
             verifiedUidFlow.flatMapLatest { uid ->
@@ -460,7 +460,7 @@ class StoreViewModel(
             }
         }
 
-        // Persist missing order ledger snapshots & reversal updates cleanly to Firebase RTDB
+        // Keep order ledger snapshots and reversals in the Cloudflare-backed repository
         viewModelScope.launch {
             storeBundleFlow.collect { bundle ->
                 if (bundle != null && bundle.orders.isNotEmpty()) {
