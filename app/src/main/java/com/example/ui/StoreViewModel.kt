@@ -749,41 +749,11 @@ class StoreViewModel(
     }
 
     fun resendVerificationEmail() {
-        if (_resendCooldownSeconds.value > 0) return
-        viewModelScope.launch {
-            _authLoading.value = true
-            _authError.value = ""
-            repo.sendEmailVerification()
-                .onSuccess {
-                    _authSuccessMessage.value = "Verification link sent! Open your email, click the link, then tap 'I've Verified — Continue'."
-                    startResendCooldown(30)
-                    showToast("Verification email sent!", ToastKind.SUCCESS)
-                }
-                .onFailure { err ->
-                    _authError.value = err.localizedMessage ?: "Failed to send verification email."
-                }
-            _authLoading.value = false
-        }
+        showToast("Email verification is not used for Cloudflare Store accounts. Admin approval controls Store activation.", ToastKind.INFO)
     }
 
     fun checkEmailVerification() {
-        viewModelScope.launch {
-            _authLoading.value = true
-            _authError.value = ""
-            repo.reloadEmailVerification()
-                .onSuccess { session ->
-                    if (session.isFullyAuthenticated) {
-                        _authSuccessMessage.value = ""
-                        showToast("Email verified! Welcome back.", ToastKind.SUCCESS)
-                    } else {
-                        _authError.value = "Email is still unverified. Click the link in your inbox first, then tap Continue."
-                    }
-                }
-                .onFailure { err ->
-                    _authError.value = err.localizedMessage ?: "Unable to refresh verification status."
-                }
-            _authLoading.value = false
-        }
+        showToast("Store account activation is controlled by Admin approval, not email verification.", ToastKind.INFO)
     }
 
     private fun startAuthLockout(seconds: Int) {
