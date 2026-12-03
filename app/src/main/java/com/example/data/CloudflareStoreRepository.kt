@@ -335,10 +335,17 @@ class CloudflareStoreRepository(context: Context) : StoreDataSource {
         }
         api.updateStoreProfile(payload)
     }
-    override suspend fun updateOrderStatus(orderId: String, newStatus: String, pickupOtpIfNeeded: String?): Result<Unit> = apiResult {
+    override suspend fun updateOrderStatus(orderId: String, newStatus: String, pickupOtpIfNeeded: String?): Result<String?> = runCatching {
         when (newStatus.lowercase()) {
-            "confirmed", "preparing" -> api.updateOrderStatus(orderId, newStatus.lowercase())
-            "ready_for_pickup", "ready for pickup" -> api.markOrderReady(orderId)
+            "confirmed", "preparing" -> {
+                api.updateOrderStatus(orderId, newStatus.lowercase())
+                null
+            }
+            "ready_for_pickup", "ready for pickup" -> {
+                val result = api.markOrderReady(orderId)
+                result.optString("pickup_code").takeIf { it.isNotBlank() }
+                    ?: error("Worker did not return the pickup confirmation code")
+            }
             else -> throw UnsupportedOperationException("This order transition is Admin/Rider controlled.")
         }
     }
