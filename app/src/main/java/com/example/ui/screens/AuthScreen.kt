@@ -788,18 +788,17 @@ fun AuthScreen(
                             Spacer(Modifier.width(8.dp))
                             Button(
                                 onClick = {
-                                    onSendPasswordReset(resetEmailInput) {
-                                        showForgotDialog = false
-                                    }
+                                    showForgotDialog = false
+                                    onToast("Contact Admin to reset your Store password.", ToastKind.DANGER)
                                 },
-                                enabled = !isLoading && resetEmailInput.isNotBlank(),
+                                enabled = !isLoading,
                                 shape = RoundedCornerShape(12.dp),
                                 modifier = Modifier
                                     .defaultMinSize(minHeight = 48.dp)
                                     .testTag("send_reset_link_button")
                             ) {
                                 Text(
-                                    text = if (isLoading) "Sending..." else "Send Reset Link",
+                                    text = "Contact Admin",
                                     fontWeight = FontWeight.ExtraBold
                                 )
                             }
@@ -857,7 +856,7 @@ private fun EmailVerificationGateCard(
             )
 
             Text(
-                text = "To protect merchant payouts and prevent spam signups, verify your email before opening the dashboard:",
+                text = "Your Store account is authenticated by Cloudflare. If approval is pending, contact Admin.",
                 style = MaterialTheme.typography.bodySmall,
                 color = TextMuted,
                 textAlign = TextAlign.Center
