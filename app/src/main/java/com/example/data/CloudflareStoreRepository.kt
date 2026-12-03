@@ -313,8 +313,22 @@ class CloudflareStoreRepository(context: Context) : StoreDataSource {
         }
         if (itemId.isNullOrBlank()) api.createProduct(payload) else api.updateProduct(itemId, payload)
     }
-    override suspend fun toggleProductStock(uid: String, itemId: String, available: Boolean): Result<Unit> =
-        updateProductStockQty(uid, itemId, if (available) 1 else 0)
+    override suspend fun toggleProductStock(uid: String, itemId: String, available: Boolean): Result<Unit> = apiResult {
+        val product = api.getProducts().optJSONArray("products")?.let { arr ->
+            (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }.firstOrNull { it.optString("id") == itemId }
+        } ?: error("Product not found")
+        api.updateProduct(itemId, JSONObject()
+            .put("name", product.optString("name"))
+            .put("description", product.optString("description"))
+            .put("price", product.optLong("price_paise") / 100.0)
+            .put("mrp", product.optLong("mrp_paise", product.optLong("price_paise")) / 100.0)
+            .put("discount_percent", product.optInt("discount_percent"))
+            .put("category", product.optString("category"))
+            .put("search_keywords", product.optString("search_keywords"))
+            .put("stock", product.optInt("stock"))
+            .put("available", available)
+            .put("image_key", product.optString("image_key")))
+    }
     override suspend fun deleteProduct(uid: String, itemId: String): Result<Unit> = apiResult { api.deleteProduct(itemId) }
     override suspend fun setInventoryApproval(uid: String, itemId: String, approved: Boolean): Result<Unit> = unsupported()
     override suspend fun setInventoryFlag(uid: String, itemId: String, flagged: Boolean, reason: String): Result<Unit> = unsupported()
