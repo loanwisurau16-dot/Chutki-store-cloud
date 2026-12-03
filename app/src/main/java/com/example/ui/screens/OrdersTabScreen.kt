@@ -136,7 +136,7 @@ fun OrdersTabScreen(
             confirmButton = {
                 Button(
                     onClick = {
-                        onUpdateStatus(order, "ACCEPTED")
+                        onUpdateStatus(order, "CONFIRMED")
                         highRiskConfirmTarget = null
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = WarningAmber),
@@ -258,7 +258,7 @@ fun OrdersTabScreen(
                     onCallRider = { phone -> StoreUtils.openDialer(context, phone) },
                     onWhatsAppRider = { phone -> StoreUtils.openWhatsApp(context, phone) },
                     onUpdateStatus = { status ->
-                        if (status == "ACCEPTED" && risk.level == OrderRiskLevel.CRITICAL) {
+                        if (status == "CONFIRMED" && risk.level == OrderRiskLevel.CRITICAL) {
                             highRiskConfirmTarget = order to risk
                         } else {
                             onUpdateStatus(order, status)
@@ -309,7 +309,7 @@ private fun OrderPackingCard(
 
     val statusText = when {
         isUpiUnverified -> "PAYMENT UNVERIFIED"
-        order.status == "ACCEPTED" -> "ACCEPTED"
+        order.status == "CONFIRMED" -> "ACCEPTED"
         order.status == "PREPARING" || order.status == "PACKING" -> "PACKING"
         order.status == "READY_FOR_PICKUP" -> "READY"
         order.status == "PICKED_UP" || order.status == "OUT_FOR_DELIVERY" -> "OUT FOR DELIVERY"
@@ -880,7 +880,7 @@ private fun OrderPackingCard(
                                     Text("Reject", fontWeight = FontWeight.Bold)
                                 }
                                 Button(
-                                    onClick = { onUpdateStatus("ACCEPTED") },
+                                    onClick = { onUpdateStatus("CONFIRMED") },
                                     colors = ButtonDefaults.buttonColors(containerColor = SuccessTeal),
                                     shape = RoundedCornerShape(10.dp),
                                     modifier = Modifier
@@ -892,7 +892,7 @@ private fun OrderPackingCard(
                             }
                         }
 
-                        order.status == "ACCEPTED" -> {
+                        order.status == "CONFIRMED" -> {
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 OutlinedButton(
                                     onClick = onRejectClick,
