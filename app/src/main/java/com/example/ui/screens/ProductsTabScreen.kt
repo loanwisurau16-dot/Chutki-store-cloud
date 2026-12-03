@@ -361,6 +361,7 @@ private fun ProductCatalogCard(
     onDelete: () -> Unit
 ) {
     val isRejected = item.approvalStatus == "REJECTED"
+    val hasSellableStock = item.hasSellableStock
     val discPct = if (item.mrp > item.price && item.price > 0) {
         (((item.mrp - item.price) / item.mrp) * 100.0).roundToInt()
     } else item.discountPercent
@@ -437,8 +438,8 @@ private fun ProductCatalogCard(
                         contentColor = approvalFg
                     )
                     PartnerBadge(
-                        text = if (item.available) "In Stock" else "Out of Stock",
-                        containerColor = if (item.available) {
+                        text = if (hasSellableStock) "In Stock" else "Out of Stock",
+                        containerColor = if (hasSellableStock) {
                             SuccessTeal.copy(alpha = 0.9f)
                         } else {
                             DangerRed.copy(alpha = 0.9f)
@@ -469,6 +470,19 @@ private fun ProductCatalogCard(
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
+                item.stockQty?.let { rawStock ->
+                    val stock = rawStock.coerceAtLeast(0)
+                    Text(
+                        text = when {
+                            stock == 0 -> "Stock: 0 units • Restock required"
+                            stock <= 5 -> "Only $stock left in stock"
+                            else -> "$stock units in stock"
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = if (stock == 0) DangerSoft else if (stock <= 5) WarningSoft else InfoSky
+                    )
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
                         text = ratingText,
