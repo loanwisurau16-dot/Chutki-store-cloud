@@ -1,44 +1,48 @@
-# Chutki Store — Cloudflare D1 migration
+# Chutki Store — Cloudflare D1 migration status
 
 ## Target architecture
 
-- Android Store app and embedded web interface call the shared Cloudflare Worker.
-- Worker authenticates users with JWT and accesses the existing shared D1 database through the `DB` binding.
-- No Firebase Authentication, Realtime Database, Firebase Storage, or D1 credentials in the client.
-- Payment methods remain COD, UPI (pending Admin verification), and Wallet. Card payments are not part of the Store payment flow.
+- One shared Cloudflare Worker: `chutki-api`
+- One shared Cloudflare D1 database: `chutki-production`
+- Android Store app uses HTTPS Worker endpoints and JWT; no direct D1 credentials.
+- Firebase Authentication, Realtime Database, Firebase Storage and Google Services plugin/configuration have been removed from this migration branch.
+- Payment methods remain COD, UPI (subject to Admin verification), and Wallet. Card payments are not part of this Store flow.
 
-## Existing Worker routes verified
+## Implemented Worker contracts
 
-The currently referenced shared Worker already exposes:
+- Store partner application: `POST /api/store/applications`
+- Admin application queue and review: `GET /api/admin/store-applications`, `POST /api/admin/store-applications/review`
+- Store JWT login and identity: `POST /api/auth/login`, `GET /api/auth/me`
+- Store profile: `GET|PUT /api/store/profile`
+- Availability: `POST /api/store/open-status`
+- Orders: `GET /api/store/orders`, `POST /api/store/orders/status`, `POST /api/store/orders/reject`, `POST /api/store/orders/ready-for-pickup`
+- Products: `GET|POST /api/store/products`, `PUT|DELETE /api/store/products/:id`
+- Earnings and payouts: `GET /api/store/earnings`, `GET|POST /api/store/payouts`
+- Feedback: `GET|POST /api/store/feedback`
+- Security: `GET /api/store/security-context`, `POST /api/store/security/report`, `POST /api/store/security/clear`
+- Password reset request: `POST /api/auth/forgot-password` (submitted to Admin support queue)
 
-- `POST /api/auth/login` — JWT login; role must be `store`.
-- `GET /api/auth/me` — authenticated identity.
-- `POST /api/store/profile`, `GET /api/store/profile`, `PUT /api/store/profile`.
-- `GET /api/store/orders`.
-- `POST /api/store/orders/ready-for-pickup`.
-- `GET|POST /api/store/products`, `PUT|DELETE /api/store/products/:id`.
+## Android migration
 
-The Store client must not assume these routes cover the whole legacy app. In particular, the current profile response and product schema are narrower than the legacy Firebase model.
+- `CloudflareStoreRepository` is wired into MainActivity and the background order monitor.
+- Legacy Firebase repository and dependencies are removed.
+- Store registration now submits an application; it does not create an active Store login until Admin review.
+- Store login is restricted to `role=store`.
+- Product data maps category, MRP, discount, availability and Admin approval state.
+- Store order-ready transition displays the random pickup code returned by the Worker.
+- Earnings are read-only calculations from D1 orders; client-side code cannot write its own ledger.
+- Payout requests are limited by settled earnings and reserved against duplicate requests.
+- Admin-only commission and inventory approval controls remain in the Admin panel.
 
-## Work started in this branch
+## Validation and remaining gates
 
-- Added `ChutkiApiClient.kt` as the HTTP/JWT transport layer.
-- Added an Android Gradle build workflow and a non-secret `.env.example` so Gradle configuration is reproducible in CI.
-- Generated a temporary CI-only debug keystore during the workflow; no signing key was committed.
-- Latest debug APK build on this branch passed (2026-12-02, workflow run `46844029940`).
-- Kept the existing Firebase implementation intact for now; the API client is not yet wired into `StoreRepository` or the embedded HTML UI.
-
-## Remaining migration gates
-
-0. The current Android `applicationId` is still `com.gossaigaon.store`; the requested target is `com.chutki.store`. Change it only after removing/updating the matching Firebase Google Services configuration, otherwise Gradle's Google Services task will fail and existing installs will not update in place.
-
-1. Add a public, validated Store registration route to the Worker; current generic registration is not a safe Store registration contract.
-2. Expand Worker APIs for profile fields, order lifecycle, inventory approval/flags, stock quantity, settings, commission rules, earnings ledger, payouts, feedback, rider/customer operational data, and security events.
-3. Port Android `StoreRepository` and ViewModel to the Worker APIs; use bounded polling or refresh for updates (no direct D1 access from APK).
-4. Migrate the embedded HTML Store UI off Firebase SDK and RTDB calls to the same Worker contract.
-5. Remove Firebase Gradle plugins, dependencies, `google-services.json`, and Firebase configuration only after both clients no longer reference them.
-6. Run Android build, API contract tests, and role/ownership tests. Do not deploy the Worker or merge the PR until those pass.
+- Worker JavaScript CI passed for the merged Store API routes.
+- D1 `EXPLAIN` checks passed for the new Store SQL against the existing production schema; these checks did not write rows.
+- Shared Worker was updated in place; D1 database and bindings were preserved.
+- Android Store debug APK build is the current merge gate.
+- Device-level end-to-end verification is still required for Store registration/review, product approval, order-ready pickup-code handoff, payout review and feedback resolution.
+- Push notification delivery has not been newly verified; the Store app currently relies on the existing polling/background monitor.
 
 ## Data safety
 
-No D1 database was created, dropped, reset, or migrated by this branch. No production order, customer, store, or wallet data was changed.
+No production D1 reset, drop, export/import, or schema migration was performed. Existing production rows were preserved.
