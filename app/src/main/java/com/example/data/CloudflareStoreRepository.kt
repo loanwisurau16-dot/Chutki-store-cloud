@@ -250,7 +250,7 @@ class CloudflareStoreRepository(context: Context) : StoreDataSource {
     override suspend fun submitFeedback(feedback: Map<String, Any>): Result<Unit> = unsupported()
 
     private suspend fun apiResult(block: suspend () -> JSONObject): Result<Unit> = runCatching { block(); Unit }
-    private fun <T> unsupported(): Result<T> = Result.failure(UnsupportedOperationException("This feature's Cloudflare D1 API is not implemented yet; no Firebase fallback is used."))
+    private fun <T> unsupported(): Result<T> = Result.failure(UnsupportedOperationException("This feature's Cloudflare D1 API is not implemented yet; no legacy backend fallback is used."))
     private fun <T> flowOfEmpty(): Flow<T> = flow { }
     private fun parseTime(value: String): Long = runCatching { java.time.Instant.parse(value).toEpochMilli() }.getOrDefault(0L)
 
