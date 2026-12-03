@@ -26,6 +26,18 @@ import org.junit.Test
 class ExampleUnitTest {
 
     @Test
+    fun productSellability_matchesCustomerStockRule() {
+        assertFalse(ProductItem(available = true, stockQty = 0).hasSellableStock)
+        assertFalse(ProductItem(available = true, stockQty = -2).hasSellableStock)
+        assertFalse(ProductItem(available = false, stockQty = 20).hasSellableStock)
+        assertTrue(ProductItem(available = true, stockQty = 1).hasSellableStock)
+        assertTrue(ProductItem(available = true, stockQty = 12).hasSellableStock)
+        // Older catalog records with no explicit stock tracking follow the availability flag.
+        assertTrue(ProductItem(available = true, stockQty = null).hasSellableStock)
+        assertFalse(ProductItem(available = false, stockQty = null).hasSellableStock)
+    }
+
+    @Test
     fun mobileValidation_matchesIndianTenDigits() {
         assertTrue(StoreUtils.isValidIndianMobile("9876543210"))
         assertTrue(StoreUtils.isValidIndianMobile("+91 7002123456"))
