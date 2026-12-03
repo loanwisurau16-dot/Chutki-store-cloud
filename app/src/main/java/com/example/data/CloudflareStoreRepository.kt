@@ -112,7 +112,7 @@ class CloudflareStoreRepository(context: Context) : StoreDataSource {
         }
     }
 
-    override fun observeAllStores(): Flow<Map<String, StoreProfile>> = flowOfEmpty()
+    override fun observeAllStores(): Flow<Map<String, StoreProfile>> = flow { emit(emptyMap()) }
     override fun observeStoreOrders(uid: String): Flow<List<StoreOrder>> = flow {
         while (true) {
             val orders = runCatching { api.getOrders().optJSONArray("orders") }.getOrNull()
