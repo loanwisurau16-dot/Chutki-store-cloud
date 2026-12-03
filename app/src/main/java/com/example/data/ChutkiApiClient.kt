@@ -90,6 +90,20 @@ class ChutkiApiClient(context: Context) {
 
     suspend fun getFeedback(): JSONObject = get("/api/store/feedback")
 
+    suspend fun getSecurityContext(): JSONObject = get("/api/store/security-context")
+
+    suspend fun reportOrderSpam(orderId: String, customerId: String, phone: String, reason: String, riskScore: Int): JSONObject =
+        post("/api/store/security/report", JSONObject()
+            .put("order_id", orderId)
+            .put("customer_id", customerId)
+            .put("phone", phone)
+            .put("reason", reason)
+            .put("risk_score", riskScore))
+
+    suspend fun clearOrderSpamFlag(orderId: String): JSONObject =
+        post("/api/store/security/clear", JSONObject().put("order_id", orderId))
+
+
     suspend fun submitFeedback(payload: JSONObject): JSONObject =
         post("/api/store/feedback", payload)
 
