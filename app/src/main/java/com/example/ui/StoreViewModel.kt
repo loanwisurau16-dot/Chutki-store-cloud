@@ -736,9 +736,9 @@ class StoreViewModel(
             _authSuccessMessage.value = ""
             repo.sendPasswordResetEmail(cleanEmail)
                 .onSuccess {
-                    val notice = "Password reset email sent to $cleanEmail. Check inbox & spam folder."
+                    val notice = "Password reset request submitted for $cleanEmail. Admin will verify the Store owner before resetting the account."
                     _authSuccessMessage.value = notice
-                    showToast("Reset link sent to $cleanEmail", ToastKind.SUCCESS)
+                    showToast("Password reset request sent to Admin.", ToastKind.SUCCESS)
                     onDone()
                 }
                 .onFailure { err ->
