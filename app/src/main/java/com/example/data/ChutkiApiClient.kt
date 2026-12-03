@@ -88,6 +88,12 @@ class ChutkiApiClient(context: Context) {
 
     suspend fun getPayouts(): JSONObject = get("/api/store/payouts")
 
+    suspend fun getFeedback(): JSONObject = get("/api/store/feedback")
+
+    suspend fun submitFeedback(payload: JSONObject): JSONObject =
+        post("/api/store/feedback", payload)
+
+
     suspend fun requestPayout(amount: Double): JSONObject =
         post("/api/store/payouts", JSONObject().put("amount", amount))
 
