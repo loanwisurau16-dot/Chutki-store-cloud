@@ -2,12 +2,9 @@ package com.example.ui.screens
 
 import android.Manifest
 import android.annotation.SuppressLint
-import android.app.Activity
 import android.content.Context
-import android.content.ContextWrapper
 import android.content.pm.PackageManager
 import android.location.Geocoder
-import android.util.Log
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -82,11 +79,6 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
-import androidx.credentials.CredentialManager
-import androidx.credentials.CustomCredential
-import androidx.credentials.GetCredentialRequest
-import androidx.credentials.exceptions.GetCredentialCancellationException
-import androidx.credentials.exceptions.NoCredentialException
 import com.example.R
 import com.example.model.ToastKind
 import com.example.ui.components.partnerFieldColors
@@ -106,19 +98,10 @@ import com.example.ui.theme.TextMuted
 import com.example.util.SecurityGuard
 import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
-import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
-import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
-import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential.Companion.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Locale
-
-private tailrec fun Context.findActivity(): Activity? = when (this) {
-    is Activity -> this
-    is ContextWrapper -> baseContext.findActivity()
-    else -> null
-}
 
 @Composable
 fun AuthScreen(
@@ -162,7 +145,6 @@ fun AuthScreen(
     var showForgotDialog by remember { mutableStateOf(false) }
     var resetEmailInput by remember { mutableStateOf("") }
 
-    var googleSignInBusy by remember { mutableStateOf(false) }
 
     var regName by remember { mutableStateOf("") }
     var regEmail by remember { mutableStateOf("") }
@@ -175,60 +157,6 @@ fun AuthScreen(
     var regLat by remember { mutableDoubleStateOf(26.4524) }
     var regLng by remember { mutableDoubleStateOf(89.9723) }
     var gpsBusy by remember { mutableStateOf(false) }
-
-    fun reportGoogleFailure(message: String) {
-        googleSignInBusy = false
-        onGoogleSignInError(message)
-        onToast(message, ToastKind.DANGER)
-    }
-
-    fun launchDirectGoogleSignIn() {
-        val clientId = runCatching {
-            context.getString(R.string.default_web_client_id)
-        }.getOrNull().orEmpty()
-        if (clientId.isBlank()) {
-            reportGoogleFailure("Google Sign-In client ID is not configured.")
-            return
-        }
-        val activity = context.findActivity()
-        if (activity == null) {
-            reportGoogleFailure("Unable to open Google account chooser from this screen.")
-            return
-        }
-        googleSignInBusy = true
-        onClearError()
-        val credentialManager = CredentialManager.create(context)
-        val signInOption = GetSignInWithGoogleOption.Builder(serverClientId = clientId).build()
-        val request = GetCredentialRequest.Builder()
-            .addCredentialOption(signInOption)
-            .build()
-
-        scope.launch {
-            try {
-                val result = credentialManager.getCredential(activity, request)
-                val credential = result.credential
-                if (credential is CustomCredential &&
-                    credential.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
-                ) {
-                    val googleIdToken = GoogleIdTokenCredential.createFrom(credential.data).idToken
-                    googleSignInBusy = false
-                    onGoogleSignInToken(googleIdToken)
-                } else {
-                    reportGoogleFailure("Unexpected Google credential response.")
-                }
-            } catch (e: GetCredentialCancellationException) {
-                Log.w("Auth", "Google Sign-In cancelled/failed: ${e.message}", e)
-                val msg = "Google Sign-In cancelled or blocked (${e.message ?: "Verify SHA-1 & OAuth in Firebase"})"
-                reportGoogleFailure(msg)
-            } catch (e: NoCredentialException) {
-                Log.w("Auth", "No Google credentials found on device: ${e.message}", e)
-                reportGoogleFailure("No Google account found on device. Add a Google account or sign in with email.")
-            } catch (e: Exception) {
-                Log.e("Auth", "Direct Google Sign-In failed", e)
-                reportGoogleFailure(e.localizedMessage ?: "Google Sign-In failed. Please try again.")
-            }
-        }
-    }
 
     @SuppressLint("MissingPermission")
     fun fetchCurrentGps() {
@@ -343,26 +271,6 @@ fun AuthScreen(
                         onSignOut = onSignOutVerification
                     )
                 } else {
-                    DirectGoogleLoginButton(
-                        busy = googleSignInBusy || isLoading,
-                        onClick = { launchDirectGoogleSignIn() }
-                    )
-
-                    Spacer(Modifier.height(14.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        HorizontalDivider(modifier = Modifier.weight(1f), color = BorderSlate)
-                        Text(
-                            text = "OR USE STORE EMAIL",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = TextMuted,
-                            fontWeight = FontWeight.Bold
-                        )
-                        HorizontalDivider(modifier = Modifier.weight(1f), color = BorderSlate)
-                    }
                     Spacer(Modifier.height(14.dp))
 
                     Surface(
@@ -477,7 +385,7 @@ fun AuthScreen(
                         Spacer(Modifier.height(6.dp))
                         Button(
                             onClick = { onLogin(loginEmail, loginPassword) },
-                            enabled = !isLoading && !googleSignInBusy && authLockoutSeconds == 0,
+                            enabled = !isLoading && authLockoutSeconds == 0,
                             shape = RoundedCornerShape(12.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -698,7 +606,7 @@ fun AuthScreen(
                                         regLng
                                     )
                                 },
-                                enabled = !isLoading && !googleSignInBusy,
+                                enabled = !isLoading,
                                 shape = RoundedCornerShape(12.dp),
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -845,7 +753,7 @@ fun AuthScreen(
                         }
 
                         Text(
-                            text = "Enter your registered store email and we will send you a secure Firebase password reset link.",
+                            text = "Password reset is managed by Admin. Contact Admin to reset your Store account password.",
                             style = MaterialTheme.typography.bodySmall,
                             color = TextMuted
                         )
@@ -899,60 +807,6 @@ fun AuthScreen(
                     }
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun DirectGoogleLoginButton(
-    busy: Boolean,
-    onClick: () -> Unit
-) {
-    OutlinedButton(
-        onClick = onClick,
-        enabled = !busy,
-        shape = RoundedCornerShape(14.dp),
-        border = BorderStroke(1.2.dp, BorderSlate),
-        colors = ButtonDefaults.outlinedButtonColors(
-            containerColor = BgCard,
-            contentColor = TextMain
-        ),
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(52.dp)
-            .testTag("google_signin_button")
-    ) {
-        if (busy) {
-            CircularProgressIndicator(
-                color = EmeraldPrimary,
-                modifier = Modifier.size(20.dp),
-                strokeWidth = 2.dp
-            )
-            Spacer(Modifier.width(10.dp))
-            Text("Connecting Google Account...", fontWeight = FontWeight.Bold)
-        } else {
-            Surface(
-                color = Color(0xFFE8F0FE),
-                shape = CircleShape,
-                border = BorderStroke(1.dp, Color(0xFF4285F4).copy(alpha = 0.4f)),
-                modifier = Modifier.size(26.dp)
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Text(
-                        text = "G",
-                        color = Color(0xFF1A73E8),
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Black
-                    )
-                }
-            }
-            Spacer(Modifier.width(10.dp))
-            Text(
-                text = "Continue with Google",
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.ExtraBold,
-                color = TextMain
-            )
         }
     }
 }
@@ -1028,7 +882,7 @@ private fun EmailVerificationGateCard(
             }
 
             Text(
-                text = "1. Open your inbox (and spam folder)\n2. Tap the Firebase verification link\n3. Return here and tap Continue",
+                text = "Email verification is not required for Cloudflare Store sessions. Sign in with your approved Store account.",
                 style = MaterialTheme.typography.labelMedium,
                 color = TextMuted,
                 textAlign = TextAlign.Center
