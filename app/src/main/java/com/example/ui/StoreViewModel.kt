@@ -992,7 +992,7 @@ class StoreViewModel(
 
         val calc = validation.breakdown
         val mrp = mrpText.toDoubleOrNull() ?: 0.0
-        val effectiveMrp = if (mrp > calc.sellingPrice) EarningsCalculator.round2(mrp) else 0.0
+        val effectiveMrp = if (mrp > calc.sellingPrice) EarningsCalculator.round2(mrp) else calc.sellingPrice
         val discountPct = if (effectiveMrp > calc.sellingPrice) {
             (((effectiveMrp - calc.sellingPrice) / effectiveMrp) * 100.0).roundToInt()
         } else 0
