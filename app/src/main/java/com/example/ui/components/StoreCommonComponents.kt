@@ -1170,29 +1170,34 @@ fun ProductEditorFormContent(
                 }
                 Button(
                     onClick = {
-                        onSave(
-                            editingItem?.itemId,
-                            name,
-                            purchaseCostText,
-                            sellingPriceText,
-                            commissionText,
-                            effectiveSource,
-                            mrpText,
-                            category,
-                            isOnSale,
-                            saleBadgeText,
-                            searchKeywords,
-                            description,
-                            imageUrl,
-                            available
-                        )
+                        if (!pricingValidation.isValid) {
+                            onToast(
+                                pricingValidation.errorMessage ?: "Pricing details check karein.",
+                                ToastKind.DANGER
+                            )
+                        } else {
+                            onSave(
+                                editingItem?.itemId,
+                                name,
+                                purchaseCostText,
+                                sellingPriceText,
+                                commissionText,
+                                effectiveSource,
+                                mrpText,
+                                category,
+                                isOnSale,
+                                saleBadgeText,
+                                searchKeywords,
+                                description,
+                                imageUrl,
+                                available
+                            )
+                        }
                     },
-                    enabled = pricingValidation.isValid,
+                    // Keep the action visibly clickable; explain validation failures on tap.
                     colors = ButtonDefaults.buttonColors(
                         containerColor = FreshGreen,
-                        contentColor = Color.White,
-                        disabledContainerColor = FreshGreen.copy(alpha = 0.35f),
-                        disabledContentColor = TextMuted
+                        contentColor = Color.White
                     ),
                     modifier = Modifier
                         .weight(1.4f)
