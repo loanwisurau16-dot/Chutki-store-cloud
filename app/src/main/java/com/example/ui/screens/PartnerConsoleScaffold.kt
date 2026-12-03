@@ -374,9 +374,7 @@ fun PartnerConsoleScaffold(
                                     onSale, saleTag, kw, desc, img, avail, onDone
                                 )
                             },
-                            onDeleteProduct = { viewModel.deleteProduct(it) },
-                            onQuickSeed = { viewModel.quickSeedProducts() },
-                            onToast = { msg, kind -> viewModel.showToast(msg, kind) }
+                            onDeleteProduct = { viewModel.deleteProduct(it) },                            onToast = { msg, kind -> viewModel.showToast(msg, kind) }
                         )
 
                         PartnerTab.INVENTORY -> InventoryScreen(
