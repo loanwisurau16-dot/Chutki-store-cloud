@@ -3,7 +3,6 @@ package com.example.ui
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.StoreDataSource
-import com.example.data.StoreRepository
 import com.example.model.AdminSettings
 import com.example.model.CommissionRuleSource
 import com.example.model.CommissionRules
@@ -99,12 +98,6 @@ class StoreViewModel(
     private val playKotChime: () -> Unit,
     private val enablePeriodicRinging: Boolean
 ) : ViewModel() {
-
-    constructor() : this(
-        repo = StoreRepository(),
-        playKotChime = { StoreUtils.playOrderChimePulse() },
-        enablePeriodicRinging = true
-    )
 
     private val _selectedTab = MutableStateFlow(PartnerTab.ORDERS)
     private val _showAdminCommissionHub = MutableStateFlow(false)
