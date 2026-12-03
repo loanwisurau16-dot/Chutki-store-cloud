@@ -3,8 +3,11 @@ package com.example.data
 import android.content.Context
 import com.example.model.*
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.channelFlow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.filterNotNull
 import org.json.JSONObject
@@ -15,24 +18,27 @@ import org.json.JSONObject
  */
 class CloudflareStoreRepository(context: Context) : StoreDataSource {
     private val api = ChutkiApiClient(context)
-    private var cachedSession = AuthSession()
+    private val sessionState = MutableStateFlow(AuthSession())
 
-    override val authSessionFlow: Flow<AuthSession> = flow {
-        while (true) {
-            val session = if (api.isSignedIn) runCatching {
-                val user = api.getCurrentUser().optJSONObject("user") ?: JSONObject()
-                AuthSession(
-                    uid = user.optString("id").takeIf { it.isNotBlank() },
-                    email = user.optString("email"),
-                    isEmailVerified = true
-                )
-            }.getOrElse {
-                if (it is ChutkiApiException && it.httpStatus == 401) api.signOut()
-                AuthSession()
-            } else AuthSession()
-            cachedSession = session
-            emit(session)
-            delay(30_000)
+    // Push login/logout changes immediately; restore persisted sessions in the background.
+    override val authSessionFlow: Flow<AuthSession> = channelFlow {
+        launch { sessionState.collect { send(it) } }
+        launch {
+            while (true) {
+                val session = if (api.isSignedIn) runCatching {
+                    val user = api.getCurrentUser().optJSONObject("user") ?: JSONObject()
+                    AuthSession(
+                        uid = user.optString("id").takeIf { it.isNotBlank() },
+                        email = user.optString("email"),
+                        isEmailVerified = true
+                    )
+                }.getOrElse {
+                    if (it is ChutkiApiException && it.httpStatus == 401) api.signOut()
+                    AuthSession()
+                } else AuthSession()
+                sessionState.value = session
+                delay(30_000)
+            }
         }
     }
 
@@ -47,7 +53,7 @@ class CloudflareStoreRepository(context: Context) : StoreDataSource {
         }
         val uid = user.optString("id")
         require(uid.isNotBlank()) { "User ID missing from login response" }
-        cachedSession = AuthSession(uid = uid, email = user.optString("email"), isEmailVerified = true)
+        sessionState.value = AuthSession(uid = uid, email = user.optString("email"), isEmailVerified = true)
         uid
     }
 
@@ -60,7 +66,7 @@ class CloudflareStoreRepository(context: Context) : StoreDataSource {
     override suspend fun reloadEmailVerification(): Result<AuthSession> =
         runCatching {
             val user = api.getCurrentUser().optJSONObject("user") ?: JSONObject()
-            AuthSession(user.optString("id"), user.optString("email"), true)
+            AuthSession(user.optString("id"), user.optString("email"), true).also { sessionState.value = it }
         }
 
     override suspend fun sendPasswordResetEmail(email: String): Result<Unit> =
@@ -83,7 +89,7 @@ class CloudflareStoreRepository(context: Context) : StoreDataSource {
 
     override fun signOut() {
         api.signOut()
-        cachedSession = AuthSession()
+        sessionState.value = AuthSession()
     }
 
     override fun observeStoreProfile(uid: String): Flow<StoreProfile> = flow {
