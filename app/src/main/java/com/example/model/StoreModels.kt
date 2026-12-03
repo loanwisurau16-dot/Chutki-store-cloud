@@ -91,6 +91,7 @@ data class ProductItem(
     val ratingCount: Int = 0,
     val updatedAt: Long = 0L,
     val stockQty: Int? = null,
+    val serverInStock: Boolean? = null,
     val inventoryFlagged: Boolean = false,
     val inventoryFlagReason: String = ""
 ) {
@@ -100,7 +101,7 @@ data class ProductItem(
      * must be greater than zero. Null means legacy stock is not tracked.
      */
     val hasSellableStock: Boolean
-        get() = available && (stockQty == null || stockQty > 0)
+        get() = available && (stockQty == null || stockQty > 0) && serverInStock != false
 }
 
 enum class CommissionRuleSource(val label: String, val priority: Int) {
