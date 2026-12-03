@@ -188,7 +188,8 @@ class CloudflareStoreRepository(context: Context) : StoreDataSource {
                         approvalStatus = p.optString("approval_status", "PENDING"),
                         rejectionReason = p.optString("rejection_reason"),
                         updatedAt = parseTime(p.optString("updated_at")),
-                        stockQty = p.optInt("stock")
+                        stockQty = if (p.has("stock") && !p.isNull("stock")) p.optInt("stock") else null,
+                        serverInStock = if (p.has("in_stock") && !p.isNull("in_stock")) p.optInt("in_stock") == 1 else null
                     ))
                 }
             })
