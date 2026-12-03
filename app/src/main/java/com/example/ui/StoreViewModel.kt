@@ -911,12 +911,8 @@ class StoreViewModel(
             showToast("UPI unverified! Dispatch blocked.", ToastKind.DANGER)
             return
         }
-        val otpIfNeeded = if (newStatus == "READY_FOR_PICKUP" && order.pickupOtp.isBlank()) {
-            StoreUtils.getStorePickupCode(order.pickupOtp, order.orderId)
-        } else null
-
         viewModelScope.launch {
-            repo.updateOrderStatus(order.orderId, newStatus, otpIfNeeded).onSuccess {
+            repo.updateOrderStatus(order.orderId, newStatus, null).onSuccess { pickupCode ->
                 val updatedOrder = order.copy(status = newStatus)
                 val existingLedger = state.orderLedgerEntries[order.orderId]
                 val syncedEntry = EarningsCalculator.buildOrUpdateOrderLedger(
@@ -927,7 +923,11 @@ class StoreViewModel(
                     storeName = state.storeProfile.name
                 )
                 repo.syncOrderEarningsLedger(syncedEntry)
-                showToast("Order status: $newStatus!", ToastKind.INFO)
+                if (newStatus == "READY_FOR_PICKUP" && !pickupCode.isNullOrBlank()) {
+                    showToast("Order ready. Share pickup confirmation code $pickupCode with the rider.", ToastKind.SUCCESS)
+                } else {
+                    showToast("Order status: $newStatus!", ToastKind.INFO)
+                }
             }.onFailure {
                 showToast("Update failed: ${it.localizedMessage}", ToastKind.DANGER)
             }
