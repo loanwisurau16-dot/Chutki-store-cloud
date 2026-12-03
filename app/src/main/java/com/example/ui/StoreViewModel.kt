@@ -979,12 +979,11 @@ class StoreViewModel(
             showToast(validation.errorMessage ?: "Invalid pricing values!", ToastKind.DANGER)
             return
         }
-        if (cleanImg.isBlank()) {
+        if (galleryDataUrl == null && cleanImg.isBlank()) {
             showToast("Photo upload karein ya valid HTTPS image URL dalein!", ToastKind.DANGER)
             return
         }
-        if (state.securityConfig.strictLinkSanitizer &&
-            !cleanImg.startsWith("data:image/") &&
+        if (galleryDataUrl == null && state.securityConfig.strictLinkSanitizer &&
             !SecurityGuard.isSafeExternalUrl(cleanImg)
         ) {
             showToast("Blocked suspicious/shortened image URL! Use direct HTTPS image.", ToastKind.DANGER)
