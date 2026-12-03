@@ -960,14 +960,8 @@ class StoreViewModel(
             return
         }
         val cleanName = StoreUtils.sanitizeText(name)
-        val cleanImg = StoreUtils.cleanAndResolveImageUrl(imageUrlRaw)
-
-        // The current Worker stores image_key in a short D1 text field and has no
-        // binary/R2 upload route. A gallery data URI cannot be persisted there.
-        if (imageUrlRaw.startsWith("data:image/", ignoreCase = true) || cleanImg.length > 500) {
-            showToast("Gallery photo upload abhi connected nahi hai. Direct HTTPS image URL paste karein.", ToastKind.DANGER)
-            return
-        }
+        var cleanImg = StoreUtils.cleanAndResolveImageUrl(imageUrlRaw)
+        val galleryDataUrl = imageUrlRaw.takeIf { it.startsWith("data:image/", ignoreCase = true) }
 
         if (cleanName.isBlank()) {
             showToast("Product name enter karein!", ToastKind.DANGER)
@@ -1031,12 +1025,30 @@ class StoreViewModel(
         )
 
         viewModelScope.launch {
-            repo.saveProduct(state.uid, itemId, payload).onSuccess {
+            if (galleryDataUrl != null) {
+                repo.uploadProductImage(galleryDataUrl).onSuccess { uploadedUrl ->
+                    payload["imageUrl"] = uploadedUrl
+                    saveProductPayload(state.uid, itemId, payload, onDone)
+                }.onFailure { error ->
+                    showToast("D1 photo upload failed: ${error.localizedMessage}", ToastKind.DANGER)
+                }
+            } else {
+                if (cleanImg.length > 500 || !cleanImg.startsWith("https://")) {
+                    showToast("Valid HTTPS image URL dalein.", ToastKind.DANGER)
+                    return@launch
+                }
+                payload["imageUrl"] = cleanImg
+                saveProductPayload(state.uid, itemId, payload, onDone)
+            }
+        }
+    }
+
+    private suspend fun saveProductPayload(uid: String, itemId: String?, payload: Map<String, Any>, onDone: () -> Unit) {
+        repo.saveProduct(uid, itemId, payload).onSuccess {
                 onDone()
                 showToast("Product & earnings saved for Admin verification!", ToastKind.SUCCESS)
-            }.onFailure {
-                showToast("Save failed: ${it.localizedMessage}", ToastKind.DANGER)
-            }
+        }.onFailure {
+            showToast("Save failed: ${it.localizedMessage}", ToastKind.DANGER)
         }
     }
 
