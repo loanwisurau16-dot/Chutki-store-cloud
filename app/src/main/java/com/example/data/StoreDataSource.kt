@@ -88,7 +88,8 @@ interface StoreDataSource {
         enabled: Boolean
     ): Result<Unit>
     suspend fun deleteProductCommissionRule(productId: String): Result<Unit>
-    suspend fun uploadProductImage(dataUrl: String): Result<String>\n    suspend fun saveProduct(uid: String, itemId: String?, itemData: Map<String, Any>): Result<Unit>
+    suspend fun uploadProductImage(dataUrl: String): Result<String>
+    suspend fun saveProduct(uid: String, itemId: String?, itemData: Map<String, Any>): Result<Unit>
     suspend fun toggleProductStock(uid: String, itemId: String, available: Boolean): Result<Unit>
     suspend fun deleteProduct(uid: String, itemId: String): Result<Unit>
     suspend fun setInventoryApproval(uid: String, itemId: String, approved: Boolean): Result<Unit>
