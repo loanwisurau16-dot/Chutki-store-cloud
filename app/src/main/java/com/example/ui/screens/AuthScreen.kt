@@ -753,7 +753,7 @@ fun AuthScreen(
                         }
 
                         Text(
-                            text = "Password reset is managed by Admin. Contact Admin to reset your Store account password.",
+                            text = "Enter your registered Store email. A password reset request will be sent to Admin for identity verification.",
                             style = MaterialTheme.typography.bodySmall,
                             color = TextMuted
                         )
@@ -788,17 +788,16 @@ fun AuthScreen(
                             Spacer(Modifier.width(8.dp))
                             Button(
                                 onClick = {
-                                    showForgotDialog = false
-                                    onToast("Contact Admin to reset your Store password.", ToastKind.DANGER)
+                                    onSendPasswordReset(resetEmailInput) { showForgotDialog = false }
                                 },
-                                enabled = !isLoading,
+                                enabled = !isLoading && resetEmailInput.isNotBlank(),
                                 shape = RoundedCornerShape(12.dp),
                                 modifier = Modifier
                                     .defaultMinSize(minHeight = 48.dp)
                                     .testTag("send_reset_link_button")
                             ) {
                                 Text(
-                                    text = "Contact Admin",
+                                    text = if (isLoading) "Sending..." else "Send Reset Request",
                                     fontWeight = FontWeight.ExtraBold
                                 )
                             }
