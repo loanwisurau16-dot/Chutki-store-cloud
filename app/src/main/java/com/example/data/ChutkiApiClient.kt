@@ -54,6 +54,9 @@ class ChutkiApiClient(context: Context) {
 
     suspend fun getCurrentUser(): JSONObject = get("/api/auth/me")
 
+    suspend fun requestPasswordReset(email: String): JSONObject =
+        postPublic("/api/auth/forgot-password", JSONObject().put("email", email.trim()))
+
     suspend fun submitStoreApplication(payload: JSONObject): JSONObject =
         postPublic("/api/store/applications", payload)
 
