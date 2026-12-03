@@ -62,8 +62,20 @@ class CloudflareStoreRepository(context: Context) : StoreDataSource {
     override suspend fun sendPasswordResetEmail(email: String): Result<Unit> =
         Result.failure(UnsupportedOperationException("Store password reset route is not configured yet."))
 
-    override suspend fun registerStore(name: String, email: String, cuisine: String, address: String, phone: String, upiId: String, password: String, lat: Double, lng: Double): Result<String> =
-        Result.failure(UnsupportedOperationException("Store self-registration is not exposed by the Worker. Admin must create the Store owner account first."))
+    override suspend fun registerStore(name: String, email: String, cuisine: String, address: String, phone: String, upiId: String, password: String, lat: Double, lng: Double): Result<String> = runCatching {
+        val result = api.submitStoreApplication(JSONObject()
+            .put("name", name.trim())
+            .put("email", email.trim())
+            .put("cuisine", cuisine.trim())
+            .put("address", address.trim())
+            .put("phone", phone.filter { it.isDigit() }.takeLast(10))
+            .put("upi_id", upiId.trim())
+            .put("password", password)
+            .put("latitude", lat)
+            .put("longitude", lng))
+        result.optString("applicationId").takeIf { it.isNotBlank() }
+            ?: throw ChutkiApiException(result.optString("message").ifBlank { "Store application was not accepted." })
+    }
 
     override fun signOut() {
         api.signOut()
@@ -168,11 +180,71 @@ class CloudflareStoreRepository(context: Context) : StoreDataSource {
 
     override fun observeDeliveryRiders(): Flow<Map<String, DeliveryRider>> = flowOfEmpty()
     override fun observeCustomers(): Flow<Map<String, CustomerRecord>> = flowOfEmpty()
-    override fun observeAdminSettings(): Flow<AdminSettings> = flow { emit(AdminSettings()) }
-    override fun observeCommissionRules(): Flow<CommissionRules> = flow { emit(CommissionRules()) }
-    override fun observeStoreEarningsLedger(uid: String): Flow<Map<String, OrderEarningsLedgerEntry>> = flowOfEmpty()
-    override fun observeAllEarningsLedger(): Flow<Map<String, OrderEarningsLedgerEntry>> = flowOfEmpty()
-    override fun observeStorePayouts(uid: String): Flow<List<StorePayout>> = flow { emit(emptyList()) }
+    override fun observeAdminSettings(): Flow<AdminSettings> = flow {
+        while (true) {
+            val rules = runCatching { api.getEarnings().optJSONObject("commissionRules") }.getOrNull()
+            emit(AdminSettings(commissionPercent = rules?.optDouble("globalCommissionPercent", 5.0) ?: 5.0))
+            delay(POLL_MS)
+        }
+    }
+    override fun observeCommissionRules(): Flow<CommissionRules> = flow {
+        while (true) {
+            val rules = runCatching { api.getEarnings().optJSONObject("commissionRules") }.getOrNull()
+            emit(CommissionRules(globalCommissionPercent = rules?.optDouble("globalCommissionPercent", 5.0) ?: 5.0))
+            delay(POLL_MS)
+        }
+    }
+    override fun observeStoreEarningsLedger(uid: String): Flow<Map<String, OrderEarningsLedgerEntry>> = flow {
+        while (true) {
+            val ledger = runCatching { api.getEarnings().optJSONArray("ledger") }.getOrNull()
+            emit(buildMap {
+                if (ledger != null) for (i in 0 until ledger.length()) {
+                    val row = ledger.optJSONObject(i) ?: continue
+                    val entry = OrderEarningsLedgerEntry(
+                        orderId = row.optString("orderId"),
+                        storeId = row.optString("storeId"),
+                        storeName = row.optString("storeName"),
+                        orderStatus = row.optString("orderStatus"),
+                        paymentStatus = row.optString("paymentStatus"),
+                        ledgerStatus = row.optString("ledgerStatus", "ACTIVE"),
+                        grossAmount = row.optLong("grossAmount") / 100.0,
+                        commissionPercentage = row.optDouble("commissionPercentage"),
+                        commissionAmount = row.optLong("commissionAmount") / 100.0,
+                        storeEarning = row.optLong("storeEarning") / 100.0,
+                        commissionRuleSource = row.optString("commissionRuleSource", "GLOBAL"),
+                        commissionDeducted = row.optBoolean("commissionDeducted"),
+                        createdAt = parseTime(row.optString("createdAt")),
+                        updatedAt = parseTime(row.optString("updatedAt"))
+                    )
+                    if (entry.orderId.isNotBlank()) put(entry.orderId, entry)
+                }
+            })
+            delay(POLL_MS)
+        }
+    }
+    override fun observeAllEarningsLedger(): Flow<Map<String, OrderEarningsLedgerEntry>> = flow { emit(emptyMap()) }
+    override fun observeStorePayouts(uid: String): Flow<List<StorePayout>> = flow {
+        while (true) {
+            val payouts = runCatching { api.getPayouts().optJSONArray("payouts") }.getOrNull()
+            emit(buildList {
+                if (payouts != null) for (i in 0 until payouts.length()) {
+                    val row = payouts.optJSONObject(i) ?: continue
+                    add(StorePayout(
+                        payoutId = row.optString("id"),
+                        storeId = row.optString("store_id"),
+                        storeName = row.optString("store_name"),
+                        storePhone = row.optString("store_phone"),
+                        storeUpiId = row.optString("store_upi_id"),
+                        amount = row.optLong("amount_paise") / 100.0,
+                        status = row.optString("status").uppercase(),
+                        adminRef = row.optString("payment_reference"),
+                        createdAt = parseTime(row.optString("created_at"))
+                    ))
+                }
+            })
+            delay(POLL_MS)
+        }
+    }
     override fun observeStoreFeedbacks(uid: String): Flow<List<StoreFeedback>> = flow { emit(emptyList()) }
 
     override suspend fun toggleStoreOpen(uid: String, isOpen: Boolean): Result<Unit> = apiResult { api.setStoreOpen(isOpen) }
@@ -224,6 +296,10 @@ class CloudflareStoreRepository(context: Context) : StoreDataSource {
             put("name", itemData["name"] ?: "")
             put("description", itemData["description"] ?: "")
             put("price", itemData["sellingPrice"] ?: itemData["price"] ?: 0)
+            put("mrp", itemData["mrp"] ?: itemData["price"] ?: itemData["sellingPrice"] ?: 0)
+            put("discount_percent", itemData["discountPercent"] ?: 0)
+            put("category", itemData["category"] ?: "")
+            put("search_keywords", itemData["searchKeywords"] ?: "")
             put("stock", itemData["stockQty"] ?: 0)
             put("image_key", itemData["imageUrl"] ?: "")
         }
@@ -242,11 +318,18 @@ class CloudflareStoreRepository(context: Context) : StoreDataSource {
             .put("name", product.optString("name"))
             .put("description", product.optString("description"))
             .put("price", product.optLong("price_paise") / 100.0)
+            .put("mrp", product.optLong("mrp_paise", product.optLong("price_paise")) / 100.0)
+            .put("discount_percent", product.optInt("discount_percent"))
+            .put("category", product.optString("category"))
+            .put("search_keywords", product.optString("search_keywords"))
             .put("stock", stockQty.coerceAtLeast(0))
             .put("image_key", product.optString("image_key")))
     }
     override suspend fun quickSeedProducts(uid: String, rules: CommissionRules): Result<Unit> = unsupported()
-    override suspend fun requestPayout(payout: Map<String, Any>): Result<Unit> = unsupported()
+    override suspend fun requestPayout(payout: Map<String, Any>): Result<Unit> = apiResult {
+        val amount = (payout["amount"] as? Number)?.toDouble() ?: error("Payout amount is missing")
+        api.requestPayout(amount)
+    }
     override suspend fun submitFeedback(feedback: Map<String, Any>): Result<Unit> = unsupported()
 
     private suspend fun apiResult(block: suspend () -> JSONObject): Result<Unit> = runCatching { block(); Unit }
