@@ -93,7 +93,15 @@ data class ProductItem(
     val stockQty: Int? = null,
     val inventoryFlagged: Boolean = false,
     val inventoryFlagReason: String = ""
-)
+) {
+    /**
+     * Matches Customer catalog sellability:
+     * manual availability must be enabled and an explicitly tracked quantity
+     * must be greater than zero. Null means legacy stock is not tracked.
+     */
+    val hasSellableStock: Boolean
+        get() = available && (stockQty == null || stockQty > 0)
+}
 
 enum class CommissionRuleSource(val label: String, val priority: Int) {
     PRODUCT("Product Rule", 1),
