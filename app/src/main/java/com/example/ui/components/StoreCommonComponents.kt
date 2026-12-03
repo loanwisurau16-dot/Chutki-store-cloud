@@ -133,7 +133,7 @@ private suspend fun loadPartnerNetworkBitmap(imageUrl: String): Bitmap? = withCo
         val contentType = connection.contentType.orEmpty().substringBefore(";").trim().lowercase()
         val declaredLength = connection.contentLengthLong
         if (status !in 200..299 || !contentType.startsWith("image/")) {
-            Log.w("PartnerImage", "Image request failed: HTTP $status, contentType=$contentType, url=\${imageUrl.take(180)}")
+            Log.w("PartnerImage", "Image request failed: HTTP $status, contentType=$contentType, url=" + imageUrl.take(180))
             return@withContext null
         }
         if (declaredLength > MAX_PARTNER_IMAGE_BYTES) {
@@ -159,14 +159,14 @@ private suspend fun loadPartnerNetworkBitmap(imageUrl: String): Bitmap? = withCo
             output.toByteArray()
         }
         if (bytes.isEmpty()) {
-            Log.w("PartnerImage", "Image endpoint returned an empty body: \${imageUrl.take(180)}")
+            Log.w("PartnerImage", "Image endpoint returned an empty body: " + imageUrl.take(180))
             return@withContext null
         }
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size).also { bitmap ->
-            if (bitmap == null) Log.w("PartnerImage", "Image response could not be decoded: \${imageUrl.take(180)}")
+            if (bitmap == null) Log.w("PartnerImage", "Image response could not be decoded: " + imageUrl.take(180))
         }
     } catch (error: Exception) {
-        Log.w("PartnerImage", "Image load failed: \${imageUrl.take(180)}", error)
+        Log.w("PartnerImage", "Image load failed: " + imageUrl.take(180), error)
         null
     } finally {
         connection?.disconnect()
