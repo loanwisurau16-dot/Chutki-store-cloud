@@ -962,6 +962,13 @@ class StoreViewModel(
         val cleanName = StoreUtils.sanitizeText(name)
         val cleanImg = StoreUtils.cleanAndResolveImageUrl(imageUrlRaw)
 
+        // The current Worker stores image_key in a short D1 text field and has no
+        // binary/R2 upload route. A gallery data URI cannot be persisted there.
+        if (imageUrlRaw.startsWith("data:image/", ignoreCase = true) || cleanImg.length > 500) {
+            showToast("Gallery photo upload abhi connected nahi hai. Direct HTTPS image URL paste karein.", ToastKind.DANGER)
+            return
+        }
+
         if (cleanName.isBlank()) {
             showToast("Product name enter karein!", ToastKind.DANGER)
             return
