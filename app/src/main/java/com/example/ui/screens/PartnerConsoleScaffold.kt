@@ -381,8 +381,6 @@ fun PartnerConsoleScaffold(
 
                         PartnerTab.INVENTORY -> InventoryScreen(
                             products = state.products,
-                            onToggleApprove = { viewModel.toggleApproveInventory(it) },
-                            onToggleFlag = { item, reason -> viewModel.toggleFlagInventory(item, reason) },
                             onUpdateStockQty = { item, newQty -> viewModel.updateStockQty(item, newQty) },
                             onToggleStock = { viewModel.toggleProductStock(it) }
                         )
