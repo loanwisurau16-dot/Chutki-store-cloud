@@ -1,6 +1,8 @@
 package com.example.ui.components
 
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.util.Log
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -78,7 +80,6 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import coil.compose.SubcomposeAsyncImage
 import com.example.model.CommissionRuleSource
 import com.example.model.CommissionRules
 import com.example.model.CustomCategory
@@ -106,8 +107,71 @@ import com.example.util.EarningsCalculator
 import com.example.util.PricingValidationResult
 import com.example.util.StoreUtils
 import kotlinx.coroutines.Dispatchers
+import java.io.ByteArrayOutputStream
+import java.net.HttpURLConnection
+import java.net.URL
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+
+private const val MAX_PARTNER_IMAGE_BYTES = 5 * 1024 * 1024
+
+private suspend fun loadPartnerNetworkBitmap(imageUrl: String): Bitmap? = withContext(Dispatchers.IO) {
+    var connection: HttpURLConnection? = null
+    try {
+        val url = URL(imageUrl)
+        require(url.protocol.equals("https", ignoreCase = true)) { "Only HTTPS product images are allowed." }
+        connection = (url.openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            connectTimeout = 15_000
+            readTimeout = 20_000
+            instanceFollowRedirects = true
+            setRequestProperty("Accept", "image/avif,image/webp,image/png,image/jpeg,*/*;q=0.8")
+            setRequestProperty("User-Agent", "ChutkiStore/1.0 Android")
+        }
+
+        val status = connection.responseCode
+        val contentType = connection.contentType.orEmpty().substringBefore(";").trim().lowercase()
+        val declaredLength = connection.contentLengthLong
+        if (status !in 200..299 || !contentType.startsWith("image/")) {
+            Log.w("PartnerImage", "Image request failed: HTTP $status, contentType=$contentType, url=\${imageUrl.take(180)}")
+            return@withContext null
+        }
+        if (declaredLength > MAX_PARTNER_IMAGE_BYTES) {
+            Log.w("PartnerImage", "Image exceeds 5 MB limit: $declaredLength bytes")
+            return@withContext null
+        }
+
+        val bytes = connection.inputStream.use { input ->
+            val output = ByteArrayOutputStream(
+                if (declaredLength in 1..MAX_PARTNER_IMAGE_BYTES.toLong()) declaredLength.toInt() else 16 * 1024
+            )
+            val buffer = ByteArray(8 * 1024)
+            var total = 0
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                total += count
+                if (total > MAX_PARTNER_IMAGE_BYTES) {
+                    throw IllegalStateException("Product image exceeds 5 MB limit.")
+                }
+                output.write(buffer, 0, count)
+            }
+            output.toByteArray()
+        }
+        if (bytes.isEmpty()) {
+            Log.w("PartnerImage", "Image endpoint returned an empty body: \${imageUrl.take(180)}")
+            return@withContext null
+        }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size).also { bitmap ->
+            if (bitmap == null) Log.w("PartnerImage", "Image response could not be decoded: \${imageUrl.take(180)}")
+        }
+    } catch (error: Exception) {
+        Log.w("PartnerImage", "Image load failed: \${imageUrl.take(180)}", error)
+        null
+    } finally {
+        connection?.disconnect()
+    }
+}
 
 @Composable
 fun PartnerImage(
@@ -119,29 +183,27 @@ fun PartnerImage(
     val resolvedUrl = remember(rawUrl) {
         StoreUtils.cleanAndResolveImageUrl(rawUrl)
     }
-    if (resolvedUrl.isBlank()) {
-        ImagePlaceholderBox(modifier)
-    } else if (resolvedUrl.startsWith("data:image")) {
-        val bitmap: Bitmap? = remember(resolvedUrl) { StoreUtils.decodeBase64DataUri(resolvedUrl) }
-        if (bitmap != null) {
-            Image(
-                bitmap = bitmap.asImageBitmap(),
-                contentDescription = contentDescription,
-                contentScale = contentScale,
-                modifier = modifier
-            )
-        } else {
-            ImagePlaceholderBox(modifier)
+    var networkBitmap by remember(resolvedUrl) { mutableStateOf<Bitmap?>(null) }
+
+    LaunchedEffect(resolvedUrl) {
+        if (resolvedUrl.startsWith("https://", ignoreCase = true)) {
+            networkBitmap = loadPartnerNetworkBitmap(resolvedUrl)
         }
-    } else {
-        SubcomposeAsyncImage(
-            model = resolvedUrl,
+    }
+
+    val bitmap = remember(resolvedUrl) {
+        if (resolvedUrl.startsWith("data:image")) StoreUtils.decodeBase64DataUri(resolvedUrl) else null
+    } ?: networkBitmap
+
+    if (bitmap != null) {
+        Image(
+            bitmap = bitmap.asImageBitmap(),
             contentDescription = contentDescription,
             contentScale = contentScale,
-            modifier = modifier,
-            loading = { ImagePlaceholderBox(Modifier.fillMaxSize()) },
-            error = { ImagePlaceholderBox(Modifier.fillMaxSize()) }
+            modifier = modifier
         )
+    } else {
+        ImagePlaceholderBox(modifier)
     }
 }
 
