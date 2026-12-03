@@ -1092,18 +1092,10 @@ class StoreViewModel(
     }
 
     fun quickSeedProducts() {
-        val state = uiState.value
-        if (!state.adminSettings.allowStoreProductEdit) {
-            showToast("Catalog editing locked by Admin!", ToastKind.DANGER)
-            return
-        }
-        viewModelScope.launch {
-            repo.quickSeedProducts(state.uid, state.commissionRules).onSuccess {
-                showToast("6 items added! Sent to Admin for verification.", ToastKind.SUCCESS)
-            }.onFailure {
-                showToast("Quick seed failed.", ToastKind.DANGER)
-            }
-        }
+        showToast(
+            "Demo product seeding is disabled. Add real products individually so no sample data enters production.",
+            ToastKind.INFO
+        )
     }
 
     fun saveGlobalCommissionSettings(

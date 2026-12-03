@@ -96,15 +96,12 @@ enum class InventoryFilter(val label: String) {
 @Composable
 fun InventoryScreen(
     products: List<ProductItem>,
-    onToggleApprove: (ProductItem) -> Unit,
-    onToggleFlag: (ProductItem, String) -> Unit,
     onUpdateStockQty: (ProductItem, Int) -> Unit,
     onToggleStock: (ProductItem) -> Unit,
     modifier: Modifier = Modifier
 ) {
     var searchQuery by remember { mutableStateOf("") }
     var selectedFilter by remember { mutableStateOf(InventoryFilter.ALL) }
-    var flagTargetItem by remember { mutableStateOf<ProductItem?>(null) }
 
     val totalCount = products.size
     val inStockCount = products.count { isItemInStock(it) }
@@ -289,14 +286,6 @@ fun InventoryScreen(
             items(filteredProducts, key = { it.itemId }) { item ->
                 InventoryStockCard(
                     item = item,
-                    onApproveToggle = { onToggleApprove(item) },
-                    onFlagToggle = {
-                        if (item.inventoryFlagged) {
-                            onToggleFlag(item, "")
-                        } else {
-                            flagTargetItem = item
-                        }
-                    },
                     onUpdateStockQty = { newQty -> onUpdateStockQty(item, newQty) },
                     onToggleStock = { onToggleStock(item) }
                 )
@@ -304,16 +293,6 @@ fun InventoryScreen(
         }
         }
 
-        flagTargetItem?.let { item ->
-            FlagInventoryDialog(
-                productName = item.name,
-                onDismiss = { flagTargetItem = null },
-                onConfirm = { reason ->
-                    onToggleFlag(item, reason)
-                    flagTargetItem = null
-                }
-            )
-        }
     }
 }
 
@@ -354,8 +333,6 @@ private fun InventoryKpiPill(
 @Composable
 private fun InventoryStockCard(
     item: ProductItem,
-    onApproveToggle: () -> Unit,
-    onFlagToggle: () -> Unit,
     onUpdateStockQty: (Int) -> Unit,
     onToggleStock: () -> Unit
 ) {
@@ -617,94 +594,24 @@ private fun InventoryStockCard(
                 }
             }
 
-            // Approve & Flag Toggle Buttons
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            // Approval and risk flags are Admin-only; the Store app is read-only for these states.
+            Surface(
+                color = BgSurface,
+                shape = RoundedCornerShape(10.dp),
+                border = BorderStroke(1.dp, BorderSlate),
+                modifier = Modifier.fillMaxWidth()
             ) {
-                if (item.adminApproved) {
-                    Button(
-                        onClick = onApproveToggle,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = EmeraldPrimary,
-                            contentColor = Color.White
-                        ),
-                        shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(48.dp)
-                            .testTag("inventory_approve_toggle_${item.itemId}")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.CheckCircle,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        Text("Approved", fontWeight = FontWeight.ExtraBold)
-                    }
-                } else {
-                    OutlinedButton(
-                        onClick = onApproveToggle,
-                        border = BorderStroke(1.dp, EmeraldPrimary),
-                        shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(48.dp)
-                            .testTag("inventory_approve_toggle_${item.itemId}")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.CheckCircle,
-                            contentDescription = null,
-                            tint = EmeraldPrimary,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        Text("Approve", color = EmeraldPrimary, fontWeight = FontWeight.ExtraBold)
-                    }
-                }
-
-                if (item.inventoryFlagged) {
-                    Button(
-                        onClick = onFlagToggle,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = WarningAmber,
-                            contentColor = Color.White
-                        ),
-                        shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(48.dp)
-                            .testTag("inventory_flag_toggle_${item.itemId}")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Flag,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        Text("Flagged", fontWeight = FontWeight.ExtraBold)
-                    }
-                } else {
-                    OutlinedButton(
-                        onClick = onFlagToggle,
-                        border = BorderStroke(1.dp, WarningAmber.copy(alpha = 0.8f)),
-                        shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(48.dp)
-                            .testTag("inventory_flag_toggle_${item.itemId}")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.OutlinedFlag,
-                            contentDescription = null,
-                            tint = WarningSoft,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        Text("Flag", color = WarningSoft, fontWeight = FontWeight.ExtraBold)
-                    }
-                }
+                Text(
+                    text = when {
+                        item.inventoryFlagged -> "Flagged for Admin review"
+                        item.adminApproved -> "Approved by Admin"
+                        else -> "Pending Admin approval"
+                    } + " • Approval and review controls are managed in the Admin panel.",
+                    color = TextMuted,
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(12.dp)
+                )
             }
         }
     }
