@@ -1,22 +1,32 @@
-<div align="center">
-<img width="1200" height="475" alt="GHBanner" src="https://ai.google.dev/static/site-assets/images/share-ais-513315318.png" />
-</div>
+# Chutki Store Android App
 
-# Run and deploy your AI Studio app
+Native Android Store/Partner app for Chutki.
 
-This contains everything you need to run your app locally.
+## Production backend
 
-View your app in AI Studio: https://ai.studio/apps/e1006881-2b7c-4e56-833c-b8d74cd284dc
+- Android package: `com.chutki.store`
+- API: `https://chutki-api.nurhussainpramanik15.workers.dev`
+- Authentication: Cloudflare Worker JWT
+- Database: shared Cloudflare D1 database `chutki-production`
+- The Store app does not connect directly to D1 and contains no Firebase SDK/configuration.
 
-## Run Locally
+The canonical Worker source is maintained in [Chutki-User-v1](https://github.com/loanwisurau16-dot/Chutki-User-v1/tree/main/cloudflare-worker). Do not deploy a separate Store Worker.
 
-**Prerequisites:**  [Android Studio](https://developer.android.com/studio)
+## Build
 
+Open the project in Android Studio with JDK 17, or use the GitHub Actions workflow **Android Store Build** to build a debug APK.
 
-1. Open Android Studio
-2. Select **Open** and choose the directory containing this project
-3. Allow Android Studio to fix any incompatibilities as it imports the project.
-4. Create a file named `.env` in the project directory and set `GEMINI_API_KEY` in that file to your Gemini API key (see `.env.example` for an example)
-5. Remove this line from the app's `build.gradle.kts` file: `signingConfig = signingConfigs.getByName("debugConfig")`
-6. Run the app on an emulator or physical device
-7. If you have already published your app in AI Studio, please [request upload key reset](https://support.google.com/googleplay/android-developer/answer/9842756#zippy=%2Crequest-an-upload-key-reset) in Google Play Console.
+The CI workflow generates a temporary debug keystore. No release signing key or production credential is stored in this repository.
+
+## Core Store workflows
+
+- Store partner application and Admin review
+- JWT login for Store-role accounts
+- Store profile and availability
+- Product catalog, stock and availability; new products remain pending Admin approval
+- Order accept/preparation/ready-for-pickup and pre-pickup rejection
+- Server-generated pickup confirmation code
+- Earnings ledger and payout requests
+- Store feedback, security reports and Admin-mediated password-reset requests
+
+Payout eligibility is calculated by the Worker from delivered orders with settled payments. Admin approval/payment remains required.

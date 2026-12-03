@@ -3,7 +3,6 @@ package com.example.ui
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.StoreDataSource
-import com.example.data.StoreRepository
 import com.example.model.AdminSettings
 import com.example.model.CommissionRuleSource
 import com.example.model.CommissionRules
@@ -99,12 +98,6 @@ class StoreViewModel(
     private val playKotChime: () -> Unit,
     private val enablePeriodicRinging: Boolean
 ) : ViewModel() {
-
-    constructor() : this(
-        repo = StoreRepository(),
-        playKotChime = { StoreUtils.playOrderChimePulse() },
-        enablePeriodicRinging = true
-    )
 
     private val _selectedTab = MutableStateFlow(PartnerTab.ORDERS)
     private val _showAdminCommissionHub = MutableStateFlow(false)
@@ -445,7 +438,7 @@ class StoreViewModel(
             _runtimeTamperState.value = SecurityGuard.inspectRuntimeTamper()
         }
 
-        // Real-time Firebase RTDB ChildEventListener for incoming KOT orders:
+        // Cloudflare D1 polling for incoming KOT orders:
         // fires an immediate sound chime + visual KOT toast notification on arrival.
         viewModelScope.launch {
             verifiedUidFlow.flatMapLatest { uid ->
@@ -467,7 +460,7 @@ class StoreViewModel(
             }
         }
 
-        // Persist missing order ledger snapshots & reversal updates cleanly to Firebase RTDB
+        // Keep order ledger snapshots and reversals in the Cloudflare-backed repository
         viewModelScope.launch {
             storeBundleFlow.collect { bundle ->
                 if (bundle != null && bundle.orders.isNotEmpty()) {
@@ -575,7 +568,7 @@ class StoreViewModel(
     }
 
     fun openAdminCommissionHub() {
-        _showAdminCommissionHub.value = true
+        showToast("Commission rules and inventory approvals are managed from the Admin panel.", ToastKind.INFO)
     }
 
     fun closeAdminCommissionHub() {
@@ -743,9 +736,9 @@ class StoreViewModel(
             _authSuccessMessage.value = ""
             repo.sendPasswordResetEmail(cleanEmail)
                 .onSuccess {
-                    val notice = "Password reset email sent to $cleanEmail. Check inbox & spam folder."
+                    val notice = "Password reset request submitted for $cleanEmail. Admin will verify the Store owner before resetting the account."
                     _authSuccessMessage.value = notice
-                    showToast("Reset link sent to $cleanEmail", ToastKind.SUCCESS)
+                    showToast("Password reset request sent to Admin.", ToastKind.SUCCESS)
                     onDone()
                 }
                 .onFailure { err ->
@@ -756,41 +749,11 @@ class StoreViewModel(
     }
 
     fun resendVerificationEmail() {
-        if (_resendCooldownSeconds.value > 0) return
-        viewModelScope.launch {
-            _authLoading.value = true
-            _authError.value = ""
-            repo.sendEmailVerification()
-                .onSuccess {
-                    _authSuccessMessage.value = "Verification link sent! Open your email, click the link, then tap 'I've Verified — Continue'."
-                    startResendCooldown(30)
-                    showToast("Verification email sent!", ToastKind.SUCCESS)
-                }
-                .onFailure { err ->
-                    _authError.value = err.localizedMessage ?: "Failed to send verification email."
-                }
-            _authLoading.value = false
-        }
+        showToast("Email verification is not used for Cloudflare Store accounts. Admin approval controls Store activation.", ToastKind.INFO)
     }
 
     fun checkEmailVerification() {
-        viewModelScope.launch {
-            _authLoading.value = true
-            _authError.value = ""
-            repo.reloadEmailVerification()
-                .onSuccess { session ->
-                    if (session.isFullyAuthenticated) {
-                        _authSuccessMessage.value = ""
-                        showToast("Email verified! Welcome back.", ToastKind.SUCCESS)
-                    } else {
-                        _authError.value = "Email is still unverified. Click the link in your inbox first, then tap Continue."
-                    }
-                }
-                .onFailure { err ->
-                    _authError.value = err.localizedMessage ?: "Unable to refresh verification status."
-                }
-            _authLoading.value = false
-        }
+        showToast("Store account activation is controlled by Admin approval, not email verification.", ToastKind.INFO)
     }
 
     private fun startAuthLockout(seconds: Int) {
@@ -843,6 +806,10 @@ class StoreViewModel(
             _authError.value = "Enter valid UPI ID (e.g. store@okicici)!"
             return
         }
+        if (password.length < 10) {
+            _authError.value = "Use a password with at least 10 characters."
+            return
+        }
         val pwCheck = SecurityGuard.evaluatePasswordStrength(password)
         if (!pwCheck.isAcceptable) {
             _authError.value = pwCheck.message
@@ -864,8 +831,7 @@ class StoreViewModel(
                 lat = lat,
                 lng = lng
             ).onSuccess {
-                _authSuccessMessage.value = "Verification link sent to $cleanEmail. Verify your inbox to launch the dashboard."
-                startResendCooldown(30)
+                _authSuccessMessage.value = "Store application submitted for $cleanEmail. Admin will review it; sign in after your Store owner account is approved."
             }.onFailure {
                 _authError.value = it.localizedMessage ?: "Registration failed"
             }
@@ -918,12 +884,8 @@ class StoreViewModel(
             showToast("UPI unverified! Dispatch blocked.", ToastKind.DANGER)
             return
         }
-        val otpIfNeeded = if (newStatus == "READY_FOR_PICKUP" && order.pickupOtp.isBlank()) {
-            StoreUtils.getStorePickupCode(order.pickupOtp, order.orderId)
-        } else null
-
         viewModelScope.launch {
-            repo.updateOrderStatus(order.orderId, newStatus, otpIfNeeded).onSuccess {
+            repo.updateOrderStatus(order.orderId, newStatus, null).onSuccess { pickupCode ->
                 val updatedOrder = order.copy(status = newStatus)
                 val existingLedger = state.orderLedgerEntries[order.orderId]
                 val syncedEntry = EarningsCalculator.buildOrUpdateOrderLedger(
@@ -934,7 +896,11 @@ class StoreViewModel(
                     storeName = state.storeProfile.name
                 )
                 repo.syncOrderEarningsLedger(syncedEntry)
-                showToast("Order status: $newStatus!", ToastKind.INFO)
+                if (newStatus == "READY_FOR_PICKUP" && !pickupCode.isNullOrBlank()) {
+                    showToast("Order ready. Share pickup confirmation code $pickupCode with the rider.", ToastKind.SUCCESS)
+                } else {
+                    showToast("Order status: $newStatus!", ToastKind.INFO)
+                }
             }.onFailure {
                 showToast("Update failed: ${it.localizedMessage}", ToastKind.DANGER)
             }

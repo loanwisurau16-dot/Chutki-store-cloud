@@ -73,11 +73,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.credentials.ClearCredentialStateRequest
-import androidx.credentials.CredentialManager
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import com.example.model.PartnerTab
 import com.example.model.StoreOrder
 import com.example.model.ToastKind
@@ -219,15 +215,7 @@ fun PartnerConsoleScaffold(
                     onOpenSecurityShield = { viewModel.openSecurityShield() },
                     onOpenAdminCommission = { viewModel.openAdminCommissionHub() },
                     onLogout = {
-                        scope.launch {
-                            withContext(NonCancellable) {
-                                runCatching {
-                                    CredentialManager.create(context)
-                                        .clearCredentialState(ClearCredentialStateRequest())
-                                }
-                            }
-                            viewModel.logout()
-                        }
+                        scope.launch { viewModel.logout() }
                     }
                 )
             },

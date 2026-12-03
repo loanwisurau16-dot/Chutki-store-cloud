@@ -19,8 +19,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.data.CloudflareStoreRepository
 import com.example.model.ToastKind
 import com.example.service.OrderMonitorService
 import com.example.ui.StoreViewModel
@@ -29,6 +31,7 @@ import com.example.ui.screens.AuthScreen
 import com.example.ui.screens.PartnerConsoleScaffold
 import com.example.ui.theme.GossaigaonStoreTheme
 import com.example.util.OrderAlertManager
+import com.example.util.StoreUtils
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -47,7 +50,18 @@ class MainActivity : ComponentActivity() {
         setContent {
             GossaigaonStoreTheme {
                 val context = LocalContext.current
-                val storeViewModel: StoreViewModel = viewModel()
+                val storeViewModel: StoreViewModel = viewModel(
+                    factory = object : ViewModelProvider.Factory {
+                        @Suppress("UNCHECKED_CAST")
+                        override fun <T : androidx.lifecycle.ViewModel> create(modelClass: Class<T>): T {
+                            return StoreViewModel(
+                                repo = CloudflareStoreRepository(context),
+                                playKotChime = { StoreUtils.playOrderChimePulse() },
+                                enablePeriodicRinging = true
+                            ) as T
+                        }
+                    }
+                )
                 val uiState by storeViewModel.uiState.collectAsStateWithLifecycle()
 
                 val notificationPermissionLauncher = rememberLauncherForActivityResult(

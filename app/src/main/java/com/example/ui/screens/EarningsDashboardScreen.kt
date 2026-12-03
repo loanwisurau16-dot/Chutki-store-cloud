@@ -162,7 +162,7 @@ fun EarningsDashboardScreen(
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                text = "${storeProfile.name.ifBlank { "Store Partner" }} • Firebase Ledger",
+                                text = "${storeProfile.name.ifBlank { "Store Partner" }} • D1 Ledger",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = FreshGreen,
                                 maxLines = 1,
@@ -855,7 +855,7 @@ private fun LedgerFilterHeader(
                     modifier = Modifier.size(18.dp)
                 )
                 Text(
-                    text = "Firebase Ledger Transactions",
+                    text = "D1 Ledger Transactions",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.ExtraBold,
                     color = TextMain
@@ -1114,7 +1114,7 @@ private fun EmptyLedgerStateCard(
                 color = TextMain
             )
             Text(
-                text = "Orders synced to Firebase Realtime Database earningsLedger will appear here automatically.",
+                text = "Orders and ledger entries returned by the Cloudflare API will appear here.",
                 style = MaterialTheme.typography.bodySmall,
                 color = TextMuted
             )

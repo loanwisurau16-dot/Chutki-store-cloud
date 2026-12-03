@@ -1,0 +1,212 @@
+package com.example.data
+
+import android.content.Context
+import org.json.JSONObject
+import java.io.BufferedReader
+import java.io.InputStreamReader
+import java.net.HttpURLConnection
+import java.net.URL
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+/**
+ * Cloudflare Worker client for the Chutki Store app.
+ *
+ * This is the transport/auth foundation for the D1 migration. It deliberately
+ * keeps the JWT in private app preferences and never accepts a D1 credential.
+ */
+class ChutkiApiClient(context: Context) {
+    private val preferences = context.applicationContext.getSharedPreferences(
+        "chutki_store_cloudflare_session",
+        Context.MODE_PRIVATE
+    )
+
+    val isSignedIn: Boolean
+        get() = !preferences.getString(KEY_TOKEN, null).isNullOrBlank()
+
+    val accessToken: String?
+        get() = preferences.getString(KEY_TOKEN, null)
+
+    suspend fun login(email: String, password: String): JSONObject = withContext(Dispatchers.IO) {
+        val result = request(
+            method = "POST",
+            path = "/api/auth/login",
+            body = JSONObject()
+                .put("email", email.trim())
+                .put("password", password),
+            authenticated = false
+        )
+        val user = result.optJSONObject("user")
+            ?: throw ChutkiApiException("Login response did not include a user.")
+        if (user.optString("role") != "store") {
+            throw ChutkiApiException("This account is not a Store account.")
+        }
+        val token = result.optString("token")
+        if (token.isBlank()) throw ChutkiApiException("Login response did not include a session token.")
+        preferences.edit()
+            .putString(KEY_TOKEN, token)
+            .putString(KEY_USER_ID, user.optString("id"))
+            .putString(KEY_EMAIL, user.optString("email"))
+            .putString(KEY_NAME, user.optString("name"))
+            .apply()
+        result
+    }
+
+    suspend fun getCurrentUser(): JSONObject = get("/api/auth/me")
+
+    suspend fun requestPasswordReset(email: String): JSONObject =
+        postPublic("/api/auth/forgot-password", JSONObject().put("email", email.trim()))
+
+    suspend fun submitStoreApplication(payload: JSONObject): JSONObject =
+        postPublic("/api/store/applications", payload)
+
+
+
+    suspend fun getStoreProfile(): JSONObject = get("/api/store/profile")
+
+    suspend fun updateStoreProfile(payload: JSONObject): JSONObject =
+        put("/api/store/profile", payload)
+
+    suspend fun getOrders(): JSONObject = get("/api/store/orders")
+
+    suspend fun updateOrderStatus(orderId: String, status: String): JSONObject =
+        post(
+            "/api/store/orders/status",
+            JSONObject().put("order_id", orderId).put("status", status)
+        )
+
+    suspend fun rejectOrder(orderId: String, reason: String): JSONObject =
+        post(
+            "/api/store/orders/reject",
+            JSONObject().put("order_id", orderId).put("reason", reason)
+        )
+
+    suspend fun setStoreOpen(isOpen: Boolean): JSONObject =
+        post("/api/store/open-status", JSONObject().put("is_open", isOpen))
+
+    suspend fun markOrderReady(orderId: String): JSONObject =
+        post("/api/store/orders/ready-for-pickup", JSONObject().put("order_id", orderId))
+
+    suspend fun getEarnings(): JSONObject = get("/api/store/earnings")
+
+    suspend fun getPayouts(): JSONObject = get("/api/store/payouts")
+
+    suspend fun getFeedback(): JSONObject = get("/api/store/feedback")
+
+    suspend fun getSecurityContext(): JSONObject = get("/api/store/security-context")
+
+    suspend fun reportOrderSpam(orderId: String, customerId: String, phone: String, reason: String, riskScore: Int): JSONObject =
+        post("/api/store/security/report", JSONObject()
+            .put("order_id", orderId)
+            .put("customer_id", customerId)
+            .put("phone", phone)
+            .put("reason", reason)
+            .put("risk_score", riskScore))
+
+    suspend fun clearOrderSpamFlag(orderId: String): JSONObject =
+        post("/api/store/security/clear", JSONObject().put("order_id", orderId))
+
+
+    suspend fun submitFeedback(payload: JSONObject): JSONObject =
+        post("/api/store/feedback", payload)
+
+
+    suspend fun requestPayout(amount: Double): JSONObject =
+        post("/api/store/payouts", JSONObject().put("amount", amount))
+
+    suspend fun getProducts(): JSONObject = get("/api/store/products")
+
+    suspend fun createProduct(payload: JSONObject): JSONObject =
+        post("/api/store/products", payload)
+
+    suspend fun updateProduct(productId: String, payload: JSONObject): JSONObject =
+        put("/api/store/products/${encodePathSegment(productId)}", payload)
+
+    suspend fun deleteProduct(productId: String): JSONObject =
+        delete("/api/store/products/${encodePathSegment(productId)}")
+
+    fun signOut() {
+        preferences.edit().clear().apply()
+    }
+
+    private suspend fun postPublic(path: String, body: JSONObject): JSONObject =
+        withContext(Dispatchers.IO) { request("POST", path, body, authenticated = false) }
+
+    private suspend fun get(path: String): JSONObject =
+        withContext(Dispatchers.IO) { request("GET", path) }
+
+    private suspend fun post(path: String, body: JSONObject): JSONObject =
+        withContext(Dispatchers.IO) { request("POST", path, body) }
+
+    private suspend fun put(path: String, body: JSONObject): JSONObject =
+        withContext(Dispatchers.IO) { request("PUT", path, body) }
+
+    private suspend fun delete(path: String): JSONObject =
+        withContext(Dispatchers.IO) { request("DELETE", path) }
+
+    private fun request(
+        method: String,
+        path: String,
+        body: JSONObject? = null,
+        authenticated: Boolean = true
+    ): JSONObject {
+        val connection = (URL(BASE_URL + path).openConnection() as HttpURLConnection).apply {
+            requestMethod = method
+            connectTimeout = CONNECT_TIMEOUT_MS
+            readTimeout = READ_TIMEOUT_MS
+            setRequestProperty("Accept", "application/json")
+            if (body != null) {
+                doOutput = true
+                setRequestProperty("Content-Type", "application/json; charset=utf-8")
+            }
+            if (authenticated) {
+                val token = accessToken
+                if (token.isNullOrBlank()) throw ChutkiApiException("Session expired. Please sign in again.", 401)
+                setRequestProperty("Authorization", "Bearer $token")
+            }
+        }
+
+        try {
+            if (body != null) {
+                connection.outputStream.use { output ->
+                    output.write(body.toString().toByteArray(Charsets.UTF_8))
+                }
+            }
+            val status = connection.responseCode
+            val stream = if (status in 200..299) connection.inputStream else connection.errorStream
+            val text = stream?.use { input ->
+                BufferedReader(InputStreamReader(input, Charsets.UTF_8)).use { it.readText() }
+            }.orEmpty()
+            val json = if (text.isBlank()) JSONObject() else runCatching { JSONObject(text) }
+                .getOrElse { throw ChutkiApiException("Server returned an invalid response.", status) }
+            if (status !in 200..299 || json.optBoolean("success", true).not()) {
+                throw ChutkiApiException(
+                    json.optString("message").ifBlank { "Request failed ($status)." },
+                    status
+                )
+            }
+            return json
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    private fun encodePathSegment(value: String): String =
+        java.net.URLEncoder.encode(value, Charsets.UTF_8.name()).replace("+", "%20")
+
+    companion object {
+        // Public Worker origin only. JWT_SECRET and D1 credentials must never ship in the APK.
+        const val BASE_URL = "https://chutki-api.nurhussainpramanik15.workers.dev"
+        private const val KEY_TOKEN = "jwt"
+        private const val KEY_USER_ID = "user_id"
+        private const val KEY_EMAIL = "email"
+        private const val KEY_NAME = "name"
+        private const val CONNECT_TIMEOUT_MS = 15_000
+        private const val READ_TIMEOUT_MS = 20_000
+    }
+}
+
+class ChutkiApiException(
+    message: String,
+    val httpStatus: Int = 0
+) : Exception(message)

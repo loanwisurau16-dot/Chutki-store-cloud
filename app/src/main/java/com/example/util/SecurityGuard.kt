@@ -129,7 +129,7 @@ object SecurityGuard {
         return !isRawIp && !isShortener
     }
 
-    fun sanitizeFirebaseKey(input: String): String =
+    fun sanitizeDatabaseKey(input: String): String =
         input.replace(Regex("[.\\$#\\[\\]/\\u0000-\\u001F\\u007F]"), "").trim()
 
     private val EMAIL_REGEX = Regex("^[A-Za-z0-9+_.-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$")

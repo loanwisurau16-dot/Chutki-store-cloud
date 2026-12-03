@@ -8,10 +8,9 @@ import android.os.Build
 import android.os.IBinder
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
-import com.example.data.StoreRepository
+import com.example.data.CloudflareStoreRepository
 import com.example.util.OrderAlertManager
 import com.example.util.StoreUtils
-import com.google.firebase.auth.FirebaseAuth
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -22,7 +21,7 @@ import kotlinx.coroutines.launch
 class OrderMonitorService : Service() {
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val repo = StoreRepository()
+    private val repo by lazy { CloudflareStoreRepository(applicationContext) }
     private var monitorJob: Job? = null
     private var activeUid: String? = null
 
@@ -54,7 +53,6 @@ class OrderMonitorService : Service() {
         }
 
         val uid = intent?.getStringExtra(EXTRA_STORE_UID)
-            ?: FirebaseAuth.getInstance().currentUser?.uid
         if (uid.isNullOrBlank()) {
             stopSelf()
             return START_NOT_STICKY
