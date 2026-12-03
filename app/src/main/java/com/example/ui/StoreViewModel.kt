@@ -999,7 +999,7 @@ class StoreViewModel(
         } else 0
         val now = System.currentTimeMillis()
 
-        val payload = mapOf<String, Any>(
+        val payload = mutableMapOf<String, Any>(
             "name" to cleanName,
             "price" to calc.sellingPrice,
             "sellingPrice" to calc.sellingPrice,
