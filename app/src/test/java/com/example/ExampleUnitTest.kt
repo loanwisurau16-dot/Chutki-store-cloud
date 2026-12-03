@@ -32,6 +32,9 @@ class ExampleUnitTest {
         assertFalse(ProductItem(available = false, stockQty = 20).hasSellableStock)
         assertTrue(ProductItem(available = true, stockQty = 1).hasSellableStock)
         assertTrue(ProductItem(available = true, stockQty = 12).hasSellableStock)
+        assertFalse(ProductItem(available = true, stockQty = 18, serverInStock = false).hasSellableStock)
+        // Server in-stock cannot override a zero authoritative quantity.
+        assertFalse(ProductItem(available = true, stockQty = 0, serverInStock = true).hasSellableStock)
         // Older catalog records with no explicit stock tracking follow the availability flag.
         assertTrue(ProductItem(available = true, stockQty = null).hasSellableStock)
         assertFalse(ProductItem(available = false, stockQty = null).hasSellableStock)
