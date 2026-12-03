@@ -114,7 +114,7 @@ class ChutkiApiClient(context: Context) {
     suspend fun requestPayout(amount: Double): JSONObject =
         post("/api/store/payouts", JSONObject().put("amount", amount))
 
-    suspend fun getProducts(): JSONObject = get("/api/store/products")
+    suspend fun uploadProductImage(dataUrl: String): String = withContext(Dispatchers.IO) {\n        val result = request("POST", "/api/store/images", JSONObject().put("data_url", dataUrl))\n        result.optString("image_url").takeIf { it.startsWith("https://") }\n            ?: throw ChutkiApiException("Image upload response was invalid.")\n    }\n\n    suspend fun getProducts(): JSONObject = get("/api/store/products")
 
     suspend fun createProduct(payload: JSONObject): JSONObject =
         post("/api/store/products", payload)
