@@ -167,9 +167,17 @@ class CloudflareStoreRepository(context: Context) : StoreDataSource {
                         name = p.optString("name"),
                         price = p.optLong("price_paise") / 100.0,
                         sellingPrice = p.optLong("price_paise") / 100.0,
+                        mrp = p.optLong("mrp_paise", p.optLong("price_paise")) / 100.0,
+                        discountPercent = p.optInt("discount_percent"),
+                        category = p.optString("category"),
+                        searchKeywords = p.optString("search_keywords"),
                         description = p.optString("description"),
                         imageUrl = p.optString("image_key"),
-                        available = p.optInt("active", 1) == 1,
+                        available = p.optInt("available", p.optInt("active", 1)) == 1,
+                        adminApproved = p.optInt("admin_approved") == 1,
+                        approvalStatus = p.optString("approval_status", "PENDING"),
+                        rejectionReason = p.optString("rejection_reason"),
+                        updatedAt = parseTime(p.optString("updated_at")),
                         stockQty = p.optInt("stock")
                     ))
                 }
