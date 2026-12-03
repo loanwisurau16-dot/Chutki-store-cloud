@@ -32,7 +32,7 @@ class CloudflareStoreRepository(context: Context) : StoreDataSource {
             } else AuthSession()
             cachedSession = session
             emit(session)
-            delay(5_000)
+            delay(30_000)
         }
     }
 
@@ -108,7 +108,7 @@ class CloudflareStoreRepository(context: Context) : StoreDataSource {
                     locationLink = store.optString("location_link")
                 )
             )
-            delay(POLL_MS)
+            delay(PROFILE_POLL_MS)
         }
     }
 
@@ -150,7 +150,7 @@ class CloudflareStoreRepository(context: Context) : StoreDataSource {
                     ))
                 }
             })
-            delay(POLL_MS)
+            delay(ORDERS_POLL_MS)
         }
     }
 
@@ -186,7 +186,7 @@ class CloudflareStoreRepository(context: Context) : StoreDataSource {
                     ))
                 }
             })
-            delay(POLL_MS)
+            delay(CATALOG_POLL_MS)
         }
     }
 
@@ -206,7 +206,7 @@ class CloudflareStoreRepository(context: Context) : StoreDataSource {
                     if (rider.uid.isNotBlank()) put(rider.uid, rider)
                 }
             })
-            delay(POLL_MS)
+            delay(SECURITY_POLL_MS)
         }
     }
     override fun observeCustomers(): Flow<Map<String, CustomerRecord>> = flow {
@@ -219,21 +219,21 @@ class CloudflareStoreRepository(context: Context) : StoreDataSource {
                     if (uid.isNotBlank()) put(uid, CustomerRecord(uid = uid, blocked = row.optString("status").equals("blocked", true)))
                 }
             })
-            delay(POLL_MS)
+            delay(SECURITY_POLL_MS)
         }
     }
     override fun observeAdminSettings(): Flow<AdminSettings> = flow {
         while (true) {
             val rules = runCatching { api.getEarnings().optJSONObject("commissionRules") }.getOrNull()
             emit(AdminSettings(commissionPercent = rules?.optDouble("globalCommissionPercent", 5.0) ?: 5.0))
-            delay(POLL_MS)
+            delay(FINANCE_POLL_MS)
         }
     }
     override fun observeCommissionRules(): Flow<CommissionRules> = flow {
         while (true) {
             val rules = runCatching { api.getEarnings().optJSONObject("commissionRules") }.getOrNull()
             emit(CommissionRules(globalCommissionPercent = rules?.optDouble("globalCommissionPercent", 5.0) ?: 5.0))
-            delay(POLL_MS)
+            delay(FINANCE_POLL_MS)
         }
     }
     override fun observeStoreEarningsLedger(uid: String): Flow<Map<String, OrderEarningsLedgerEntry>> = flow {
@@ -261,7 +261,7 @@ class CloudflareStoreRepository(context: Context) : StoreDataSource {
                     if (entry.orderId.isNotBlank()) put(entry.orderId, entry)
                 }
             })
-            delay(POLL_MS)
+            delay(FINANCE_POLL_MS)
         }
     }
     override fun observeAllEarningsLedger(): Flow<Map<String, OrderEarningsLedgerEntry>> = flow { emit(emptyMap()) }
@@ -284,7 +284,7 @@ class CloudflareStoreRepository(context: Context) : StoreDataSource {
                     ))
                 }
             })
-            delay(POLL_MS)
+            delay(PAYOUT_POLL_MS)
         }
     }
     override fun observeStoreFeedbacks(uid: String): Flow<List<StoreFeedback>> = flow {
@@ -307,7 +307,7 @@ class CloudflareStoreRepository(context: Context) : StoreDataSource {
                     ))
                 }
             })
-            delay(POLL_MS)
+            delay(FEEDBACK_POLL_MS)
         }
     }
 
@@ -429,5 +429,15 @@ class CloudflareStoreRepository(context: Context) : StoreDataSource {
     private fun <T> flowOfEmpty(): Flow<T> = flow { }
     private fun parseTime(value: String): Long = runCatching { java.time.Instant.parse(value).toEpochMilli() }.getOrDefault(0L)
 
-    companion object { private const val POLL_MS = 5_000L }
+    companion object {
+        // Keep live order updates quick; slow-changing panels poll less often to reduce
+        // concurrent Worker/D1 requests and improve responsiveness on budget devices.
+        private const val ORDERS_POLL_MS = 5_000L
+        private const val PROFILE_POLL_MS = 30_000L
+        private const val CATALOG_POLL_MS = 20_000L
+        private const val SECURITY_POLL_MS = 30_000L
+        private const val FINANCE_POLL_MS = 60_000L
+        private const val PAYOUT_POLL_MS = 30_000L
+        private const val FEEDBACK_POLL_MS = 60_000L
+    }
 }
