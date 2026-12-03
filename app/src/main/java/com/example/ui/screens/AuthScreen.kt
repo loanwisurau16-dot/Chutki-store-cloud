@@ -587,7 +587,7 @@ fun AuthScreen(
                                 }
                             }
                             Text(
-                                text = "A verification link will be sent to your store email upon registration.",
+                                text = "Store applications are reviewed by Admin before the Store owner account is activated.",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = TextMuted
                             )
