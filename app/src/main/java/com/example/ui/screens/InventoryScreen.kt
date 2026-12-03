@@ -739,8 +739,7 @@ private fun FlagInventoryDialog(
     }
 }
 
-internal fun isItemInStock(item: ProductItem): Boolean =
-    item.available && (item.stockQty == null || item.stockQty > 0)
+internal fun isItemInStock(item: ProductItem): Boolean = item.hasSellableStock
 
 internal fun isLowStock(item: ProductItem): Boolean =
     item.available && item.stockQty != null && item.stockQty in 1..5
