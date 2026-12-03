@@ -545,7 +545,7 @@ private fun InventoryStockCard(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = if (item.available) "Listed In Stock" else "Marked Out of Stock",
+                            text = if (item.available) "Listing Enabled" else "Listing Paused",
                             style = MaterialTheme.typography.labelSmall,
                             color = TextMuted
                         )
@@ -555,7 +555,7 @@ private fun InventoryStockCard(
                             modifier = Modifier.testTag("inventory_stock_toggle_${item.itemId}")
                         ) {
                             Text(
-                                text = if (item.available) "Mark Out of Stock" else "Mark In Stock",
+                                text = if (item.available) "Pause Listing" else "Enable Listing",
                                 color = InfoSky,
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.ExtraBold
