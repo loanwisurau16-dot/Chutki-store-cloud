@@ -154,8 +154,8 @@ fun AuthScreen(
     var regUpi by remember { mutableStateOf("") }
     var regPassword by remember { mutableStateOf("") }
     var regPasswordVisible by remember { mutableStateOf(false) }
-    var regLat by remember { mutableDoubleStateOf(26.4524) }
-    var regLng by remember { mutableDoubleStateOf(89.9723) }
+    var regLat by remember { mutableDoubleStateOf(Double.NaN) }
+    var regLng by remember { mutableDoubleStateOf(Double.NaN) }
     var gpsBusy by remember { mutableStateOf(false) }
 
     @SuppressLint("MissingPermission")
@@ -486,6 +486,8 @@ fun AuthScreen(
                                     Text(
                                         text = if (gpsBusy) "Locating..." else "Auto GPS",
                                         color = EmeraldPrimary,
+                                        maxLines = 1,
+                                        softWrap = false,
                                         style = MaterialTheme.typography.labelSmall
                                     )
                                 }
