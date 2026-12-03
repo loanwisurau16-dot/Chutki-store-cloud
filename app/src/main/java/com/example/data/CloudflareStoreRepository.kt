@@ -41,6 +41,10 @@ class CloudflareStoreRepository(context: Context) : StoreDataSource {
     override suspend fun signIn(email: String, password: String): Result<String> = runCatching {
         val result = api.login(email, password)
         val user = result.optJSONObject("user") ?: error("Invalid login response")
+        if (!user.optString("role").equals("store", ignoreCase = true)) {
+            api.signOut()
+            error("This login is for approved Store Partner accounts only.")
+        }
         val uid = user.optString("id")
         require(uid.isNotBlank()) { "User ID missing from login response" }
         cachedSession = AuthSession(uid = uid, email = user.optString("email"), isEmailVerified = true)
