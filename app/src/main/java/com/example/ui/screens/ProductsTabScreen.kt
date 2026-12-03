@@ -112,12 +112,10 @@ fun ProductsTabScreen(
         onDone: () -> Unit
     ) -> Unit,
     onDeleteProduct: (ProductItem) -> Unit,
-    onQuickSeed: () -> Unit,
     onToast: (String, ToastKind) -> Unit
 ) {
     var showEditor by remember { mutableStateOf(false) }
     var editingProduct by remember { mutableStateOf<ProductItem?>(null) }
-    var confirmSeedDialog by remember { mutableStateOf(false) }
     var deleteTarget by remember { mutableStateOf<ProductItem?>(null) }
 
     val filteredProducts = remember(products, searchQuery) {
@@ -148,32 +146,6 @@ fun ProductsTabScreen(
                 }
             },
             onToast = onToast
-        )
-    }
-
-    if (confirmSeedDialog) {
-        AlertDialog(
-            onDismissRequest = { confirmSeedDialog = false },
-            containerColor = BgSurface,
-            titleContentColor = TextMain,
-            textContentColor = TextMuted,
-            title = { Text("Add 6 Popular Items?", fontWeight = FontWeight.ExtraBold) },
-            text = {
-                Text("Add 6 daily grocery items (Potatoes, Onions, Tomatoes, Atta, Mustard Oil, Milk)? Admin verification is required before customer sale.")
-            },
-            confirmButton = {
-                Button(onClick = {
-                    confirmSeedDialog = false
-                    onQuickSeed()
-                }) {
-                    Text("Add 6 Items", fontWeight = FontWeight.Bold)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { confirmSeedDialog = false }) {
-                    Text("Cancel", color = TextMuted)
-                }
-            }
         )
     }
 
@@ -269,32 +241,6 @@ fun ProductsTabScreen(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            if (adminSettings.allowStoreQuickSeed) {
-                                OutlinedButton(
-                                    onClick = { confirmSeedDialog = true },
-                                    border = BorderStroke(1.dp, InfoSky),
-                                    shape = RoundedCornerShape(12.dp),
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .height(48.dp)
-                                        .testTag("quick_seed_button")
-                                ) {
-                                    Icon(
-                                        Icons.Default.AutoAwesome,
-                                        contentDescription = null,
-                                        tint = InfoSky,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                    Spacer(Modifier.width(5.dp))
-                                    Text(
-                                        text = "+6 Items",
-                                        color = InfoSky,
-                                        fontWeight = FontWeight.Bold,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                            }
                             Button(
                                 onClick = {
                                     editingProduct = null
