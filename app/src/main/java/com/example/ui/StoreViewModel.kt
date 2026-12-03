@@ -802,6 +802,12 @@ class StoreViewModel(
             _authError.value = "Enter valid 10-digit mobile number!"
             return
         }
+
+        if (!lat.isFinite() || lat !in -90.0..90.0 ||
+            !lng.isFinite() || lng !in -180.0..180.0) {
+            _authError.value = "Store location missing. Tap Auto GPS and allow location permission before registering."
+            return
+        }
         if (!StoreUtils.isValidUpiId(cleanUpi)) {
             _authError.value = "Enter valid UPI ID (e.g. store@okicici)!"
             return
