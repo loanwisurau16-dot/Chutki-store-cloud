@@ -54,6 +54,11 @@ class ChutkiApiClient(context: Context) {
 
     suspend fun getCurrentUser(): JSONObject = get("/api/auth/me")
 
+    suspend fun submitStoreApplication(payload: JSONObject): JSONObject =
+        postPublic("/api/store/applications", payload)
+
+
+
     suspend fun getStoreProfile(): JSONObject = get("/api/store/profile")
 
     suspend fun updateStoreProfile(payload: JSONObject): JSONObject =
@@ -100,6 +105,9 @@ class ChutkiApiClient(context: Context) {
     fun signOut() {
         preferences.edit().clear().apply()
     }
+
+    private suspend fun postPublic(path: String, body: JSONObject): JSONObject =
+        withContext(Dispatchers.IO) { request("POST", path, body, authenticated = false) }
 
     private suspend fun get(path: String): JSONObject =
         withContext(Dispatchers.IO) { request("GET", path) }
