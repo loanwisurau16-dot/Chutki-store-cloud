@@ -857,8 +857,7 @@ class StoreViewModel(
                 lat = lat,
                 lng = lng
             ).onSuccess {
-                _authSuccessMessage.value = "Verification link sent to $cleanEmail. Verify your inbox to launch the dashboard."
-                startResendCooldown(30)
+                _authSuccessMessage.value = "Store application submitted for $cleanEmail. Admin will review it; sign in after your Store owner account is approved."
             }.onFailure {
                 _authError.value = it.localizedMessage ?: "Registration failed"
             }
