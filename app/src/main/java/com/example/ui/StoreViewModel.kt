@@ -836,6 +836,10 @@ class StoreViewModel(
             _authError.value = "Enter valid UPI ID (e.g. store@okicici)!"
             return
         }
+        if (password.length < 10) {
+            _authError.value = "Use a password with at least 10 characters."
+            return
+        }
         val pwCheck = SecurityGuard.evaluatePasswordStrength(password)
         if (!pwCheck.isAcceptable) {
             _authError.value = pwCheck.message
