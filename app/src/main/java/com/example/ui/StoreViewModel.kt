@@ -1056,7 +1056,14 @@ class StoreViewModel(
         val next = !item.available
         viewModelScope.launch {
             repo.toggleProductStock(state.uid, item.itemId, next).onSuccess {
-                showToast(if (next) "In Stock." else "Out of Stock.", ToastKind.INFO)
+                showToast(
+                    when {
+                        !next -> "Listing paused. Customers cannot order this item."
+                        item.stockQty != null && item.stockQty <= 0 -> "Listing enabled, but stock is 0. Restock before selling."
+                        else -> "Listing enabled. Stock is available."
+                    },
+                    ToastKind.INFO
+                )
             }
         }
     }
