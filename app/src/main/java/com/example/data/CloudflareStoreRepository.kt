@@ -60,7 +60,7 @@ class CloudflareStoreRepository(context: Context) : StoreDataSource {
         }
 
     override suspend fun sendPasswordResetEmail(email: String): Result<Unit> =
-        Result.failure(UnsupportedOperationException("Store password reset route is not configured yet."))
+        apiResult { api.requestPasswordReset(email) }
 
     override suspend fun registerStore(name: String, email: String, cuisine: String, address: String, phone: String, upiId: String, password: String, lat: Double, lng: Double): Result<String> = runCatching {
         val result = api.submitStoreApplication(JSONObject()
