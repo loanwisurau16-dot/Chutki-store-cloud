@@ -452,7 +452,7 @@ class ExampleUnitTest {
         assertFalse(SecurityGuard.isSafeExternalUrl("https://bit.ly/3fake"))
         assertFalse(SecurityGuard.isSafeExternalUrl("https://192.168.1.50/phish"))
         assertTrue(SecurityGuard.isSafeExternalUrl("https://images.unsplash.com/photo-123"))
-        assertEquals("safeKey123", SecurityGuard.sanitizeFirebaseKey("safe\$Key.[1]/2#3"))
+        assertEquals("safeKey123", SecurityGuard.sanitizeDatabaseKey("safe\$Key.[1]/2#3"))
     }
 
     @Test
