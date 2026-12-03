@@ -568,7 +568,7 @@ class StoreViewModel(
     }
 
     fun openAdminCommissionHub() {
-        _showAdminCommissionHub.value = true
+        showToast("Commission rules and inventory approvals are managed from the Admin panel.", ToastKind.INFO)
     }
 
     fun closeAdminCommissionHub() {
