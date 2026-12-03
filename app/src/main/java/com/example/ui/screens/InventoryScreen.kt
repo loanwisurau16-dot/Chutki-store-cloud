@@ -96,8 +96,6 @@ enum class InventoryFilter(val label: String) {
 @Composable
 fun InventoryScreen(
     products: List<ProductItem>,
-    onToggleApprove: (ProductItem) -> Unit,
-    onToggleFlag: (ProductItem, String) -> Unit,
     onUpdateStockQty: (ProductItem, Int) -> Unit,
     onToggleStock: (ProductItem) -> Unit,
     modifier: Modifier = Modifier
