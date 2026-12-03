@@ -186,8 +186,38 @@ class CloudflareStoreRepository(context: Context) : StoreDataSource {
         }
     }
 
-    override fun observeDeliveryRiders(): Flow<Map<String, DeliveryRider>> = flowOfEmpty()
-    override fun observeCustomers(): Flow<Map<String, CustomerRecord>> = flowOfEmpty()
+    override fun observeDeliveryRiders(): Flow<Map<String, DeliveryRider>> = flow {
+        while (true) {
+            val rows = runCatching { api.getSecurityContext().optJSONArray("riders") }.getOrNull()
+            emit(buildMap {
+                if (rows != null) for (i in 0 until rows.length()) {
+                    val row = rows.optJSONObject(i) ?: continue
+                    val rider = DeliveryRider(
+                        uid = row.optString("id"),
+                        name = row.optString("name"),
+                        phone = row.optString("phone"),
+                        lat = row.optDouble("current_latitude").takeIf { row.has("current_latitude") && !row.isNull("current_latitude") },
+                        lng = row.optDouble("current_longitude").takeIf { row.has("current_longitude") && !row.isNull("current_longitude") }
+                    )
+                    if (rider.uid.isNotBlank()) put(rider.uid, rider)
+                }
+            })
+            delay(POLL_MS)
+        }
+    }
+    override fun observeCustomers(): Flow<Map<String, CustomerRecord>> = flow {
+        while (true) {
+            val rows = runCatching { api.getSecurityContext().optJSONArray("customers") }.getOrNull()
+            emit(buildMap {
+                if (rows != null) for (i in 0 until rows.length()) {
+                    val row = rows.optJSONObject(i) ?: continue
+                    val uid = row.optString("id")
+                    if (uid.isNotBlank()) put(uid, CustomerRecord(uid = uid, blocked = row.optString("status").equals("blocked", true)))
+                }
+            })
+            delay(POLL_MS)
+        }
+    }
     override fun observeAdminSettings(): Flow<AdminSettings> = flow {
         while (true) {
             val rules = runCatching { api.getEarnings().optJSONObject("commissionRules") }.getOrNull()
@@ -310,9 +340,12 @@ class CloudflareStoreRepository(context: Context) : StoreDataSource {
     }
     override suspend fun rejectOrder(orderId: String, reason: String): Result<Unit> = apiResult { api.rejectOrder(orderId, reason) }
 
-    override suspend fun reportOrderSpam(orderId: String, storeId: String, customerUid: String, phone: String, reason: String, riskScore: Int): Result<Unit> = unsupported()
-    override suspend fun clearOrderSpamFlag(orderId: String): Result<Unit> = unsupported()
-    override suspend fun syncOrderEarningsLedger(entry: OrderEarningsLedgerEntry): Result<Unit> = unsupported()
+    override suspend fun reportOrderSpam(orderId: String, storeId: String, customerUid: String, phone: String, reason: String, riskScore: Int): Result<Unit> = apiResult {
+        api.reportOrderSpam(orderId, customerUid, phone, reason, riskScore)
+    }
+    override suspend fun clearOrderSpamFlag(orderId: String): Result<Unit> = apiResult { api.clearOrderSpamFlag(orderId) }
+    override suspend fun syncOrderEarningsLedger(entry: OrderEarningsLedgerEntry): Result<Unit> =
+        Result.success(Unit) // The Worker computes the ledger from settled D1 orders; clients cannot write earnings.
     override suspend fun saveGlobalCommissionSettings(globalPercent: Double, globalRuleEnabled: Boolean, allowLossMakingProducts: Boolean): Result<Unit> = unsupported()
     override suspend fun saveStoreCommissionRule(storeId: String, storeName: String, percent: Double, enabled: Boolean): Result<Unit> = unsupported()
     override suspend fun deleteStoreCommissionRule(storeId: String): Result<Unit> = unsupported()
