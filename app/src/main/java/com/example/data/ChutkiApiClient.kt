@@ -79,6 +79,13 @@ class ChutkiApiClient(context: Context) {
     suspend fun markOrderReady(orderId: String): JSONObject =
         post("/api/store/orders/ready-for-pickup", JSONObject().put("order_id", orderId))
 
+    suspend fun getEarnings(): JSONObject = get("/api/store/earnings")
+
+    suspend fun getPayouts(): JSONObject = get("/api/store/payouts")
+
+    suspend fun requestPayout(amount: Double): JSONObject =
+        post("/api/store/payouts", JSONObject().put("amount", amount))
+
     suspend fun getProducts(): JSONObject = get("/api/store/products")
 
     suspend fun createProduct(payload: JSONObject): JSONObject =
