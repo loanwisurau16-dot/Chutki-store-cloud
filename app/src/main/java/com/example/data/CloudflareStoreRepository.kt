@@ -253,7 +253,29 @@ class CloudflareStoreRepository(context: Context) : StoreDataSource {
             delay(POLL_MS)
         }
     }
-    override fun observeStoreFeedbacks(uid: String): Flow<List<StoreFeedback>> = flow { emit(emptyList()) }
+    override fun observeStoreFeedbacks(uid: String): Flow<List<StoreFeedback>> = flow {
+        while (true) {
+            val rows = runCatching { api.getFeedback().optJSONArray("feedbacks") }.getOrNull()
+            emit(buildList {
+                if (rows != null) for (i in 0 until rows.length()) {
+                    val row = rows.optJSONObject(i) ?: continue
+                    add(StoreFeedback(
+                        feedbackId = row.optString("feedbackId"),
+                        role = row.optString("role", "STORE"),
+                        uid = row.optString("uid"),
+                        name = row.optString("name"),
+                        phone = row.optString("phone"),
+                        subject = row.optString("subject"),
+                        message = row.optString("message"),
+                        status = row.optString("status", "OPEN"),
+                        adminReply = row.optString("adminReply"),
+                        createdAt = parseTime(row.optString("createdAt"))
+                    ))
+                }
+            })
+            delay(POLL_MS)
+        }
+    }
 
     override suspend fun toggleStoreOpen(uid: String, isOpen: Boolean): Result<Unit> = apiResult { api.setStoreOpen(isOpen) }
     override suspend fun updateStoreProfile(uid: String, updates: Map<String, Any>): Result<Unit> = apiResult {
@@ -352,7 +374,11 @@ class CloudflareStoreRepository(context: Context) : StoreDataSource {
         val amount = (payout["amount"] as? Number)?.toDouble() ?: error("Payout amount is missing")
         api.requestPayout(amount)
     }
-    override suspend fun submitFeedback(feedback: Map<String, Any>): Result<Unit> = unsupported()
+    override suspend fun submitFeedback(feedback: Map<String, Any>): Result<Unit> = apiResult {
+        api.submitFeedback(JSONObject()
+            .put("subject", feedback["subject"] ?: "")
+            .put("message", feedback["message"] ?: ""))
+    }
 
     private suspend fun apiResult(block: suspend () -> JSONObject): Result<Unit> = runCatching { block(); Unit }
     private fun <T> unsupported(): Result<T> = Result.failure(UnsupportedOperationException("This feature's Cloudflare D1 API is not implemented yet; no legacy backend fallback is used."))
