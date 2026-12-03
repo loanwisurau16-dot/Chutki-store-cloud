@@ -100,6 +100,9 @@ dependencies {
   // implementation(libs.androidx.room.ktx)
   // implementation(libs.androidx.room.runtime)
   implementation(libs.coil.compose)
+  // Coil 2 keeps HTTP/HTTPS networking in a separate module. Without this,
+  // SubcomposeAsyncImage only handles local resources and remote product photos fail.
+  implementation(libs.coil.okhttp)
   // implementation(libs.converter.moshi)
   implementation(libs.kotlinx.coroutines.android)
   implementation(libs.kotlinx.coroutines.core)
