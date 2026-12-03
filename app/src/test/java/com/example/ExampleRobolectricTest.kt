@@ -514,7 +514,7 @@ class ExampleRobolectricTest {
         assertTrue(walletOpened)
 
         composeTestRule.onNodeWithTag("earnings_dashboard_list")
-            .performScrollToNode(hasText("Firebase Ledger Transactions"))
+            .performScrollToNode(hasText("D1 Ledger Transactions"))
         composeTestRule.onNodeWithTag("ledger_entry_ord_101").assertIsDisplayed()
         composeTestRule.onNodeWithTag("ledger_entry_ord_102").assertIsDisplayed()
 
