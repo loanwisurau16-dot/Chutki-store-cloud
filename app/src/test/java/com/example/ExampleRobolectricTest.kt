@@ -142,6 +142,7 @@ class ExampleRobolectricTest {
     fun `product form live calculator updates earnings on price cost and commission changes`() {
         var saveCalls = 0
         var validationErrorToast = ""
+        var validationToastKind: ToastKind? = null
         var rulesState by mutableStateOf(
             CommissionRules(
                 globalCommissionPercent = 10.0,
@@ -159,7 +160,7 @@ class ExampleRobolectricTest {
                     availableCategories = StoreUtils.DEFAULT_CATEGORIES,
                     onDismiss = {},
                     onSave = { _, _, _, _, _, _, _, _, _, _, _, _, _, _ -> saveCalls++ },
-                    onToast = { message, kind -> if (kind == ToastKind.DANGER) validationErrorToast = message }
+                    onToast = { message, kind -> validationErrorToast = message; validationToastKind = kind }
                 )
             }
         }
@@ -198,7 +199,7 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithTag("submit_product_button").assertIsEnabled()
         composeTestRule.onNodeWithTag("submit_product_button").performClick()
         assertEquals(0, saveCalls)
-        assertTrue(validationErrorToast.contains("less than Purchase Cost"))
+        assertTrue("Expected loss-making validation toast, received kind=$validationToastKind message=[$validationErrorToast]", validationErrorToast.contains("less than Purchase Cost"))
 
         // Zero selling price shows validation error and blocks the save callback
         composeTestRule.onNodeWithTag("product_price_input").performTextClearance()
@@ -207,7 +208,7 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithTag("submit_product_button").assertIsEnabled()
         composeTestRule.onNodeWithTag("submit_product_button").performClick()
         assertEquals(0, saveCalls)
-        assertTrue(validationErrorToast.contains("Selling Price must be greater than"))
+        assertTrue("Expected zero-price validation toast, received kind=$validationToastKind message=[$validationErrorToast]", validationErrorToast.contains("Selling Price must be greater than"))
     }
 
     @Test
