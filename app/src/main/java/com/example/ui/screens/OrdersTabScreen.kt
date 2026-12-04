@@ -104,6 +104,39 @@ fun OrdersTabScreen(
     val context = LocalContext.current
     var rejectTargetOrder by remember { mutableStateOf<StoreOrder?>(null) }
     var highRiskConfirmTarget by remember { mutableStateOf<Pair<StoreOrder, OrderRiskAssessment>?>(null) }
+    var reissuePickupTarget by remember { mutableStateOf<StoreOrder?>(null) }
+
+    reissuePickupTarget?.let { target ->
+        AlertDialog(
+            onDismissRequest = { reissuePickupTarget = null },
+            title = {
+                Text("Reissue Store pickup code?", fontWeight = FontWeight.ExtraBold, color = TextMain)
+            },
+            text = {
+                Text(
+                    "A new random code will be generated and the previous code will stop working. Share only the new code with the assigned Rider.",
+                    color = TextMuted
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onUpdateStatus(target, "READY_FOR_PICKUP")
+                        reissuePickupTarget = null
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = WarningAmber),
+                    modifier = Modifier.testTag("reissue_pickup_code_confirm")
+                ) {
+                    Text("Generate New Code", fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { reissuePickupTarget = null }) {
+                    Text("Keep Current Code", color = TextMuted)
+                }
+            }
+        )
+    }
 
     rejectTargetOrder?.let { target ->
         RejectOrderDialog(
@@ -266,6 +299,7 @@ fun OrdersTabScreen(
                     },
                     onRejectClick = { rejectTargetOrder = order },
                     onReportSpam = { onReportSpam(order, risk) },
+                    onReissuePickupCode = { reissuePickupTarget = order },
                     onMarkSafe = { onMarkOrderSafe(order.orderId) },
                     onBlockedDispatchClick = {
                         onToast("Blocked until Admin verifies UPI!", ToastKind.DANGER)
@@ -289,6 +323,7 @@ private fun OrderPackingCard(
     onCallRider: (String) -> Unit,
     onWhatsAppRider: (String) -> Unit,
     onUpdateStatus: (String) -> Unit,
+    onReissuePickupCode: () -> Unit,
     onRejectClick: () -> Unit,
     onReportSpam: () -> Unit,
     onMarkSafe: () -> Unit,
@@ -935,20 +970,41 @@ private fun OrderPackingCard(
                         }
 
                         order.status == "READY_FOR_PICKUP" -> {
-                            Surface(
-                                color = InfoSky.copy(alpha = 0.08f),
-                                shape = RoundedCornerShape(10.dp),
-                                border = BorderStroke(1.dp, InfoSky),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Text(
-                                    text = "Rider Pickup Code: [ $pickupCode ]",
-                                    color = InfoSky,
-                                    style = MaterialTheme.typography.labelLarge,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    textAlign = TextAlign.Center,
-                                    modifier = Modifier.padding(10.dp)
-                                )
+                            if (pickupCode.isNotBlank()) {
+                                Surface(
+                                    color = InfoSky.copy(alpha = 0.08f),
+                                    shape = RoundedCornerShape(10.dp),
+                                    border = BorderStroke(1.dp, InfoSky),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text(
+                                        text = "Rider Pickup Code: [ $pickupCode ]",
+                                        color = InfoSky,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        textAlign = TextAlign.Center,
+                                        modifier = Modifier.padding(10.dp)
+                                    )
+                                }
+                            } else {
+                                Column(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Text(
+                                        text = "Pickup code is shown only when issued. If the dialog was lost or the code was not shared, reissue a new code below.",
+                                        color = TextMuted,
+                                        style = MaterialTheme.typography.bodySmall
+                                    )
+                                    OutlinedButton(
+                                        onClick = onReissuePickupCode,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .testTag("reissue_pickup_code_button")
+                                    ) {
+                                        Text("Reissue Pickup Code", fontWeight = FontWeight.Bold)
+                                    }
+                                }
                             }
                         }
 
