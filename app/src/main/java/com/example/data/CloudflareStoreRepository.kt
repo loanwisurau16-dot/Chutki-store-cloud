@@ -65,8 +65,18 @@ class CloudflareStoreRepository(context: Context) : StoreDataSource {
         uid
     }
 
-    override suspend fun signInWithGoogleIdToken(idToken: String): Result<AuthSession> =
-        Result.failure(UnsupportedOperationException("Google login is not connected to the Cloudflare Worker. Use email and password."))
+    override suspend fun signInWithGoogleIdToken(idToken: String): Result<AuthSession> = runCatching {
+        require(idToken.isNotBlank()) { "Google ID token is required." }
+        val result = api.loginWithGoogleIdToken(idToken)
+        val user = result.optJSONObject("user") ?: error("Invalid Google login response")
+        require(user.optString("role").equals("store", ignoreCase = true)) {
+            "This Google account does not have Store access."
+        }
+        val uid = user.optString("id")
+        require(uid.isNotBlank()) { "User ID missing from Google login response" }
+        AuthSession(uid = uid, email = user.optString("email"), isEmailVerified = true)
+            .also { sessionState.value = it }
+    }
 
     override suspend fun sendEmailVerification(): Result<Unit> =
         Result.failure(UnsupportedOperationException("Email verification route is not configured on the Worker."))
