@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertDoesNotExist
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
@@ -39,6 +40,7 @@ import com.example.model.StoreOrder
 import com.example.model.StorePayout
 import com.example.model.StoreProfile
 import com.example.model.StoreSummaryReport
+import com.example.model.ToastKind
 import com.example.ui.StoreViewModel
 import com.example.ui.components.PartnerToastBanner
 import com.example.ui.components.ProductEditorFormContent
@@ -198,7 +200,7 @@ class ExampleRobolectricTest {
         assertEquals(0, saveCalls)
         assertTrue(validationErrorToast.contains("less than Purchase Cost"))
 
-        // Zero selling price shows validation error and disables save
+        // Zero selling price shows validation error and blocks the save callback
         composeTestRule.onNodeWithTag("product_price_input").performTextClearance()
         composeTestRule.onNodeWithTag("product_price_input").performTextInput("0")
         composeTestRule.onNodeWithTag("pricing_validation_error").assertIsDisplayed()
