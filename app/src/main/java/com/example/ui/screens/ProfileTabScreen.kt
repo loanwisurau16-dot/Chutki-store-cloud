@@ -73,6 +73,7 @@ import com.example.ui.theme.EmeraldPrimary
 import com.example.ui.theme.FreshGreen
 import com.example.ui.theme.InfoSky
 import com.example.ui.theme.SuccessTeal
+import com.example.ui.theme.SunnyAmberInk
 import com.example.ui.theme.SunnyYellow
 import com.example.ui.theme.TextMain
 import com.example.ui.theme.TextMuted
