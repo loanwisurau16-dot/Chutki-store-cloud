@@ -16,6 +16,7 @@ import android.util.Base64
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import com.example.data.ChutkiApiClient
 import com.example.model.CustomCategory
 import com.example.model.StoreOrder
 import java.io.ByteArrayOutputStream
