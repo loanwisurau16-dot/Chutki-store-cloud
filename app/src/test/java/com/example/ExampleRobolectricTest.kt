@@ -196,7 +196,7 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithTag("pricing_validation_error").assertIsDisplayed()
         // The submit action stays tappable so it can explain the validation error,
         // but an invalid price must never reach the onSave callback.
-        composeTestRule.onNodeWithTag("submit_product_button").assertIsEnabled()
+        composeTestRule.onNodeWithTag("submit_product_button").performScrollTo().assertIsEnabled()
         composeTestRule.onNodeWithTag("submit_product_button").performClick()
         assertEquals(0, saveCalls)
         assertTrue("Expected loss-making validation toast, received kind=$validationToastKind message=[$validationErrorToast]", validationErrorToast.contains("less than Purchase Cost"))
@@ -205,7 +205,7 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithTag("product_price_input").performTextClearance()
         composeTestRule.onNodeWithTag("product_price_input").performTextInput("0")
         composeTestRule.onNodeWithTag("pricing_validation_error").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("submit_product_button").assertIsEnabled()
+        composeTestRule.onNodeWithTag("submit_product_button").performScrollTo().assertIsEnabled()
         composeTestRule.onNodeWithTag("submit_product_button").performClick()
         assertEquals(0, saveCalls)
         assertTrue("Expected zero-price validation toast, received kind=$validationToastKind message=[$validationErrorToast]", validationErrorToast.contains("Selling Price must be greater than"))
