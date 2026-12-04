@@ -168,8 +168,34 @@ class ChutkiApiClient(context: Context) {
         delete("/api/store/products/${encodePathSegment(productId)}")
 
     fun signOut() {
+        val token = preferences.getString(KEY_TOKEN, null).orEmpty()
         invalidateEarningsCache()
+        // Local logout is immediate; revoke the captured JWT asynchronously without blocking UI.
         preferences.edit().clear().apply()
+        if (token.isNotBlank()) {
+            Thread({
+                var connection: HttpURLConnection? = null
+                try {
+                    connection = (URL(BASE_URL + "/api/auth/logout").openConnection() as HttpURLConnection).apply {
+                        requestMethod = "POST"
+                        connectTimeout = 2_500
+                        readTimeout = 2_500
+                        setRequestProperty("Accept", "application/json")
+                        setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                        setRequestProperty("Authorization", "Bearer $token")
+                        doOutput = true
+                    }
+                    connection.outputStream.use { it.write("{}".toByteArray(Charsets.UTF_8)) }
+                    val status = connection.responseCode
+                    val stream = if (status in 200..299) connection.inputStream else connection.errorStream
+                    stream?.close()
+                } catch (_: Exception) {
+                    // Local session is already cleared; JWT expires normally if the device is offline.
+                } finally {
+                    connection?.disconnect()
+                }
+            }, "chutki-store-session-revoke").apply { isDaemon = true }.start()
+        }
     }
 
     private suspend fun postPublic(path: String, body: JSONObject): JSONObject =
