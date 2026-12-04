@@ -41,6 +41,9 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -129,6 +132,8 @@ class StoreViewModel(
     private val _pickupCodeNotices = MutableStateFlow<List<StorePickupCodeNotice>>(emptyList())
     // Inventory buttons update this local overlay immediately; D1 reconciliation runs in the background.
     private val _inventoryOptimisticPatches = MutableStateFlow<Map<String, InventoryOptimisticPatch>>(emptyMap())
+    // Serialize per-product writes so rapid taps cannot reorder stock/listing values in D1.
+    private val inventoryMutationLocks = ConcurrentHashMap<String, Mutex>()
     private val alertedKotOrderIds = mutableSetOf<String>()
     private var failedLoginAttempts = 0
 
@@ -1141,22 +1146,27 @@ class StoreViewModel(
     fun toggleProductStock(item: ProductItem) {
         val state = uiState.value
         val next = !item.available
-        val previousPatch = _inventoryOptimisticPatches.value[item.itemId]?.available
         // Compose reflects the toggle on the next frame; the network write does not block the UI.
         setOptimisticAvailability(item.itemId, next)
+        val lock = inventoryMutationLocks.getOrPut(item.itemId) { Mutex() }
         viewModelScope.launch {
-            repo.toggleProductStock(state.uid, item.itemId, next).onSuccess {
-                showToast(
-                    when {
-                        !next -> "Listing paused. Customers cannot order this item."
-                        item.stockQty != null && item.stockQty <= 0 -> "Listing enabled, but stock is 0. Restock before selling."
-                        else -> "Listing enabled. Stock is available."
-                    },
-                    ToastKind.INFO
-                )
-            }.onFailure {
-                setOptimisticAvailability(item.itemId, previousPatch)
-                showToast("Listing update failed: ${it.localizedMessage}", ToastKind.DANGER)
+            lock.withLock {
+                repo.toggleProductStock(state.uid, item.itemId, next).onSuccess {
+                    showToast(
+                        when {
+                            !next -> "Listing paused. Customers cannot order this item."
+                            item.stockQty != null && item.stockQty <= 0 -> "Listing enabled, but stock is 0. Restock before selling."
+                            else -> "Listing enabled. Stock is available."
+                        },
+                        ToastKind.INFO
+                    )
+                }.onFailure { error ->
+                    // Do not roll back a newer tap that is already queued for this product.
+                    if (_inventoryOptimisticPatches.value[item.itemId]?.available == next) {
+                        setOptimisticAvailability(item.itemId, item.available)
+                    }
+                    showToast("Listing update failed: ${error.localizedMessage}", ToastKind.DANGER)
+                }
             }
         }
     }
@@ -1207,16 +1217,21 @@ class StoreViewModel(
     fun updateStockQty(item: ProductItem, newQty: Int) {
         val state = uiState.value
         val safeQty = newQty.coerceIn(0, 1_000_000)
-        val previousPatch = _inventoryOptimisticPatches.value[item.itemId]?.stockQty
         if (item.stockQty == safeQty) return
         // Stock number and meter update locally immediately; Worker persistence runs asynchronously.
         setOptimisticStock(item.itemId, safeQty)
+        val lock = inventoryMutationLocks.getOrPut(item.itemId) { Mutex() }
         viewModelScope.launch {
-            repo.updateProductStockQty(state.uid, item.itemId, safeQty).onSuccess {
-                showToast("Stock level updated to $safeQty units.", ToastKind.INFO)
-            }.onFailure {
-                setOptimisticStock(item.itemId, previousPatch)
-                showToast("Stock update failed: ${it.localizedMessage}", ToastKind.DANGER)
+            lock.withLock {
+                repo.updateProductStockQty(state.uid, item.itemId, safeQty).onSuccess {
+                    showToast("Stock level updated to $safeQty units.", ToastKind.INFO)
+                }.onFailure { error ->
+                    // A late failure must never overwrite a more recent optimistic stock value.
+                    if (_inventoryOptimisticPatches.value[item.itemId]?.stockQty == safeQty) {
+                        setOptimisticStock(item.itemId, item.stockQty)
+                    }
+                    showToast("Stock update failed: ${error.localizedMessage}", ToastKind.DANGER)
+                }
             }
         }
     }
