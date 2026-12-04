@@ -1,6 +1,10 @@
 package com.example.ui.screens
 
 import android.app.Activity
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -41,6 +45,7 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.ShoppingBasket
 import androidx.compose.material.icons.filled.Storefront
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.HorizontalDivider
@@ -56,6 +61,7 @@ import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -73,10 +79,12 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 import com.example.model.PartnerTab
 import com.example.model.StoreOrder
 import com.example.model.ToastKind
+import com.example.ui.StorePickupCodeNotice
 import com.example.ui.StoreUiState
 import com.example.ui.StoreViewModel
 import com.example.ui.theme.BgDark
@@ -452,7 +460,89 @@ fun PartnerConsoleScaffold(
                 }
             }
         }
+        state.pickupCodeNotices.firstOrNull()?.let { notice ->
+            StorePickupCodeDialog(
+                notice = notice,
+                onDismiss = { viewModel.dismissPickupCodeNotice(notice.orderId) }
+            )
+        }
     }
+}
+
+@Composable
+private fun StorePickupCodeDialog(
+    notice: StorePickupCodeNotice,
+    onDismiss: () -> Unit
+) {
+    val context = LocalContext.current
+    AlertDialog(
+        onDismissRequest = { },
+        title = {
+            Text(
+                text = "Store pickup confirmation",
+                fontWeight = FontWeight.ExtraBold,
+                color = TextMain
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(
+                    text = "Order #${notice.orderId.takeLast(6)} is ready. Share this one-time code with the assigned Rider.",
+                    color = TextMuted,
+                    style = MaterialTheme.typography.bodyMedium
+                )
+                Surface(
+                    color = EmeraldSoft,
+                    shape = RoundedCornerShape(16.dp),
+                    border = BorderStroke(1.dp, EmeraldPrimary),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("store_pickup_code_dialog")
+                ) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 18.dp)
+                    ) {
+                        Text(
+                            text = notice.code,
+                            color = EmeraldPrimary,
+                            style = MaterialTheme.typography.headlineLarge,
+                            fontWeight = FontWeight.ExtraBold,
+                            letterSpacing = 8.sp,
+                            modifier = Modifier.testTag("store_pickup_code_value")
+                        )
+                    }
+                }
+                Text(
+                    text = "Copy the code before closing. It is shown once and is not stored in the database.",
+                    color = TextMuted,
+                    style = MaterialTheme.typography.bodySmall
+                )
+            }
+        },
+        confirmButton = {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton(
+                    onClick = {
+                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                        clipboard?.setPrimaryClip(ClipData.newPlainText("Store pickup code", notice.code))
+                        Toast.makeText(context, "Pickup code copied", Toast.LENGTH_SHORT).show()
+                    },
+                    modifier = Modifier.testTag("copy_store_pickup_code_button")
+                ) {
+                    Text("Copy code", fontWeight = FontWeight.Bold)
+                }
+                TextButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.testTag("dismiss_store_pickup_code_button")
+                ) {
+                    Text("Done", fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+    )
 }
 
 @Composable
