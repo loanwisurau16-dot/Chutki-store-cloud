@@ -155,6 +155,15 @@ class ChutkiApiClient(context: Context) {
     suspend fun updateProduct(productId: String, payload: JSONObject): JSONObject =
         put("/api/store/products/${encodePathSegment(productId)}", payload)
 
+    suspend fun updateProductInventory(productId: String, stock: Int? = null, available: Boolean? = null): JSONObject {
+        require(stock == null || stock in 0..1_000_000) { "Stock quantity is outside the allowed range." }
+        require(stock != null || available != null) { "Stock or listing status is required." }
+        val payload = JSONObject().put("product_id", productId)
+        if (stock != null) payload.put("stock", stock)
+        if (available != null) payload.put("available", available)
+        return post("/api/store/products/inventory", payload)
+    }
+
     suspend fun deleteProduct(productId: String): JSONObject =
         delete("/api/store/products/${encodePathSegment(productId)}")
 
