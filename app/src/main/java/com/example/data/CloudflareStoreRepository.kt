@@ -240,21 +240,21 @@ class CloudflareStoreRepository(context: Context) : StoreDataSource {
     override fun observeAdminSettings(): Flow<AdminSettings> = flow {
         while (true) {
             val rules = runCatching { api.getEarnings().optJSONObject("commissionRules") }.getOrNull()
-            emit(AdminSettings(commissionPercent = rules?.optDouble("globalCommissionPercent", 5.0) ?: 5.0))
+            if (rules != null) emit(AdminSettings(commissionPercent = rules.optDouble("globalCommissionPercent", 5.0)))
             delay(FINANCE_POLL_MS)
         }
     }
     override fun observeCommissionRules(): Flow<CommissionRules> = flow {
         while (true) {
             val rules = runCatching { api.getEarnings().optJSONObject("commissionRules") }.getOrNull()
-            emit(CommissionRules(globalCommissionPercent = rules?.optDouble("globalCommissionPercent", 5.0) ?: 5.0))
+            if (rules != null) emit(CommissionRules(globalCommissionPercent = rules.optDouble("globalCommissionPercent", 5.0)))
             delay(FINANCE_POLL_MS)
         }
     }
     override fun observeStoreEarningsLedger(uid: String): Flow<Map<String, OrderEarningsLedgerEntry>> = flow {
         while (true) {
             val ledger = runCatching { api.getEarnings().optJSONArray("ledger") }.getOrNull()
-            emit(buildMap {
+            if (ledger != null) emit(buildMap {
                 if (ledger != null) for (i in 0 until ledger.length()) {
                     val row = ledger.optJSONObject(i) ?: continue
                     val entry = OrderEarningsLedgerEntry(
