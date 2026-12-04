@@ -54,6 +54,23 @@ jobs:
           if (!screen.includes('pickupCode.isNotBlank()')) throw new Error('Store must not display an empty/fabricated pickup code');
           console.log('Store pickup code recovery UI: PASS');
           NODE
+      - name: Verify Store Google sign-in is connected to the Cloudflare API
+        shell: bash
+        run: |
+          node <<'NODE'
+          const fs = require('fs');
+          const api = fs.readFileSync('app/src/main/java/com/example/data/ChutkiApiClient.kt', 'utf8');
+          const repo = fs.readFileSync('app/src/main/java/com/example/data/CloudflareStoreRepository.kt', 'utf8');
+          const auth = fs.readFileSync('app/src/main/java/com/example/ui/screens/AuthScreen.kt', 'utf8');
+          for (const [name, source, tokens] of [
+            ['Store API', api, ['/api/auth/google', 'put("role", "store")', 'KEY_TOKEN']],
+            ['Store repository', repo, ['api.loginWithGoogleIdToken(idToken)', 'AuthSession']],
+            ['Store Auth UI', auth, ['GetGoogleIdOption', 'GoogleIdTokenCredential', 'onGoogleSignInToken(idToken)', 'google_signin_button']]
+          ]) for (const token of tokens) {
+            if (!source.includes(token)) throw new Error(name + ' missing Google sign-in integration: ' + token);
+          }
+          console.log('Store Google Credential Manager → Cloudflare JWT flow: PASS');
+          NODE
       - name: Generate CI-only debug keystore
         run: keytool -genkeypair -v -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=CI,C=US"
       - name: Run Store unit tests
