@@ -1163,7 +1163,8 @@ class StoreViewModel(
                 }.onFailure { error ->
                     // Do not roll back a newer tap that is already queued for this product.
                     if (_inventoryOptimisticPatches.value[item.itemId]?.available == next) {
-                        setOptimisticAvailability(item.itemId, item.available)
+                        val serverValue = baseUiState.value.products.firstOrNull { it.itemId == item.itemId }?.available
+                        setOptimisticAvailability(item.itemId, serverValue)
                     }
                     showToast("Listing update failed: ${error.localizedMessage}", ToastKind.DANGER)
                 }
@@ -1228,7 +1229,8 @@ class StoreViewModel(
                 }.onFailure { error ->
                     // A late failure must never overwrite a more recent optimistic stock value.
                     if (_inventoryOptimisticPatches.value[item.itemId]?.stockQty == safeQty) {
-                        setOptimisticStock(item.itemId, item.stockQty)
+                        val serverValue = baseUiState.value.products.firstOrNull { it.itemId == item.itemId }?.stockQty
+                        setOptimisticStock(item.itemId, serverValue)
                     }
                     showToast("Stock update failed: ${error.localizedMessage}", ToastKind.DANGER)
                 }
