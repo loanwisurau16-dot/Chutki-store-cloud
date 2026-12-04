@@ -24,7 +24,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Feedback
 import androidx.compose.material.icons.filled.HeadsetMic
@@ -74,7 +73,6 @@ import com.example.ui.theme.EmeraldPrimary
 import com.example.ui.theme.FreshGreen
 import com.example.ui.theme.InfoSky
 import com.example.ui.theme.SuccessTeal
-import com.example.ui.theme.SunnyAmberInk
 import com.example.ui.theme.SunnyYellow
 import com.example.ui.theme.TextMain
 import com.example.ui.theme.TextMuted
@@ -99,7 +97,6 @@ fun ProfileTabScreen(
     securityPosture: SecurityPosture = SecurityPosture(),
     securityConfig: SecurityShieldConfig = SecurityShieldConfig(),
     onOpenSecurityShield: () -> Unit = {},
-    onOpenAdminCommission: () -> Unit,
     onSaveProfile: (
         name: String,
         upiId: String,
@@ -247,7 +244,7 @@ fun ProfileTabScreen(
             }
         }
 
-        // Admin Commission Management & Reports Card
+        // Store accounts can view the applied platform rate, but only Admin can change it.
         item {
             Surface(
                 color = BgSurface,
@@ -256,43 +253,26 @@ fun ProfileTabScreen(
                 shadowElevation = 1.dp
             ) {
                 Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    modifier = Modifier.fillMaxWidth().padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Icon(Icons.Default.AdminPanelSettings, contentDescription = null, tint = SunnyAmberInk)
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "Chutki Commission & Earnings Admin",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = SunnyAmberInk
-                            )
-                            Text(
-                                text = "Global ${EarningsCalculator.formatPercent(commissionRules.globalCommissionPercent)} • Store (${commissionRules.storeCommissions.size}) • Category (${commissionRules.categoryCommissions.size}) • Product (${commissionRules.productCommissions.size})",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = TextMuted
-                            )
-                        }
-                    }
-                    Button(
-                        onClick = onOpenAdminCommission,
-                        colors = ButtonDefaults.buttonColors(containerColor = FreshGreen),
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(48.dp)
-                            .testTag("profile_open_admin_commission_button")
-                    ) {
-                        Icon(Icons.Default.AdminPanelSettings, contentDescription = null)
-                        Spacer(Modifier.width(8.dp))
-                        Text("Manage Commission Rules & Reports", fontWeight = FontWeight.ExtraBold)
-                    }
+                    Text(
+                        text = "Platform commission",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = TextMain
+                    )
+                    Text(
+                        text = EarningsCalculator.formatPercent(commissionRules.globalCommissionPercent),
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = FreshGreen
+                    )
+                    Text(
+                        text = "This rate is applied to eligible settled orders. Commission settings are managed by Admin.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextMuted
+                    )
                 }
             }
         }
