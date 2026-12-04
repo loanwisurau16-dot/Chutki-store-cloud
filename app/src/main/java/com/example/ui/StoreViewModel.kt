@@ -663,29 +663,37 @@ class StoreViewModel(
 
     fun togglePanicSafeMode() {
         val next = !_securityConfig.value.panicSafeModeActive
+        val previous = _securityConfig.value.panicSafeModeActive
         _securityConfig.value = _securityConfig.value.copy(panicSafeModeActive = next)
         val state = uiState.value
         if (next && state.isAuthenticated && state.storeProfile.isOpen) {
             viewModelScope.launch {
-                repo.toggleStoreOpen(state.uid, false)
+                repo.toggleStoreOpen(state.uid, false).onSuccess {
+                    showToast("Panic Safe-Mode ACTIVE: Store closed & payouts locked!", ToastKind.DANGER)
+                }.onFailure { error ->
+                    _securityConfig.value = _securityConfig.value.copy(panicSafeModeActive = previous)
+                    showToast("Panic Safe-Mode could not close the Store: ${error.localizedMessage ?: "Network error"}", ToastKind.DANGER)
+                }
             }
+        } else {
+            showToast(
+                text = if (next) "Panic Safe-Mode ACTIVE: payouts locked." else "Panic Safe-Mode deactivated.",
+                kind = if (next) ToastKind.DANGER else ToastKind.SUCCESS
+            )
         }
-        showToast(
-            text = if (next) {
-                "Panic Safe-Mode ACTIVE: Store closed & payouts locked!"
-            } else {
-                "Panic Safe-Mode deactivated."
-            },
-            kind = if (next) ToastKind.DANGER else ToastKind.SUCCESS
-        )
     }
 
     fun markOrderVerifiedSafe(orderId: String) {
         if (orderId.isBlank()) return
-        _safeMarkedOrderIds.value = _safeMarkedOrderIds.value + orderId
+        val previous = _safeMarkedOrderIds.value
         viewModelScope.launch {
-            repo.clearOrderSpamFlag(orderId)
-            showToast("Order #${orderId.takeLast(6)} marked verified safe.", ToastKind.SUCCESS)
+            repo.clearOrderSpamFlag(orderId).onSuccess {
+                _safeMarkedOrderIds.value = _safeMarkedOrderIds.value + orderId
+                showToast("Order #${orderId.takeLast(6)} marked verified safe.", ToastKind.SUCCESS)
+            }.onFailure { error ->
+                _safeMarkedOrderIds.value = previous
+                showToast("Could not clear order risk flag: ${error.localizedMessage ?: "Network error"}", ToastKind.DANGER)
+            }
         }
     }
 
@@ -1180,6 +1188,8 @@ class StoreViewModel(
         viewModelScope.launch {
             repo.deleteProduct(state.uid, item.itemId).onSuccess {
                 showToast("Product removed.", ToastKind.DANGER)
+            }.onFailure { error ->
+                showToast("Product could not be deleted: ${error.localizedMessage ?: "Network error"}", ToastKind.DANGER)
             }
         }
     }
