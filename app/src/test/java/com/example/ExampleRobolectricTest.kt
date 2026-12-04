@@ -6,7 +6,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertDoesNotExist
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
@@ -534,13 +533,13 @@ class ExampleRobolectricTest {
 
         composeTestRule.onNodeWithTag("ledger_filter_reversed").performClick()
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("ledger_entry_ord_101").assertDoesNotExist()
+        assertTrue(composeTestRule.onAllNodesWithTag("ledger_entry_ord_101").fetchSemanticsNodes().isEmpty())
         composeTestRule.onNodeWithTag("ledger_entry_ord_102").assertIsDisplayed()
 
         composeTestRule.onNodeWithTag("ledger_filter_delivered").performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("ledger_entry_ord_101").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("ledger_entry_ord_102").assertDoesNotExist()
+        assertTrue(composeTestRule.onAllNodesWithTag("ledger_entry_ord_102").fetchSemanticsNodes().isEmpty())
 
         composeTestRule.onNodeWithTag("earnings_dashboard_back_button").performClick()
         assertTrue(backClicked)
@@ -719,7 +718,7 @@ class ExampleRobolectricTest {
         // The old Firebase-era Google Sign-In UI is not part of this app.
         composeTestRule.onNodeWithTag("login_email_input").assertIsDisplayed()
         composeTestRule.onNodeWithTag("login_submit_button").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("google_signin_button").assertDoesNotExist()
+        assertTrue(composeTestRule.onAllNodesWithTag("google_signin_button").fetchSemanticsNodes().isEmpty())
 
         // Forgot Password opens dialog and dispatches reset email
         composeTestRule.onNodeWithTag("forgot_password_button")
