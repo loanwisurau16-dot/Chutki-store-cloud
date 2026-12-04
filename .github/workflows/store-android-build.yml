@@ -73,6 +73,11 @@ jobs:
           NODE
       - name: Generate CI-only debug keystore
         run: keytool -genkeypair -v -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=CI,C=US"
+      - name: Print Google Sign-In Android SHA-1 for this debug APK
+        shell: bash
+        run: |
+          keytool -list -v -keystore debug.keystore -storepass android -alias androiddebugkey \
+            | awk '/SHA1:/{print "Store Android OAuth SHA-1: " $2; found=1} END{if(!found) exit 1}'
       - name: Run Store unit tests
         run: gradle --no-daemon :app:testDebugUnitTest
       - name: Upload Store unit test report
