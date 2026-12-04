@@ -79,9 +79,9 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun `inventory screen displays stock levels and triggers approve and flag toggles`() {
-        var approvedClickedId: String? = null
-        var flaggedReason: String? = null
+    fun `inventory screen displays stock levels and forwards inventory updates`() {
+        var updatedStock: Pair<String, Int>? = null
+        var toggledProductId: String? = null
         val products = listOf(
             ProductItem(
                 itemId = "item_1",
@@ -109,10 +109,12 @@ class ExampleRobolectricTest {
             GossaigaonStoreTheme {
                 InventoryScreen(
                     products = products,
-                    onToggleApprove = { approvedClickedId = it.itemId },
-                    onToggleFlag = { _, reason -> flaggedReason = reason },
-                    onUpdateStockQty = { _, _ -> },
-                    onToggleStock = {}
+                    onUpdateStockQty = { product, quantity ->
+                        updatedStock = product.itemId to quantity
+                    },
+                    onToggleStock = { product ->
+                        toggledProductId = product.itemId
+                    }
                 )
             }
         }
@@ -122,12 +124,11 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithText("Fresh Potatoes (1 kg)").assertIsDisplayed()
         composeTestRule.onNodeWithText("Low Stock (4 units)").assertIsDisplayed()
 
-        composeTestRule.onNodeWithTag("inventory_approve_toggle_item_1").performClick()
-        assertEquals("item_1", approvedClickedId)
+        composeTestRule.onNodeWithTag("stock_inc_item_1").performClick()
+        assertEquals("item_1" to 5, updatedStock)
 
-        composeTestRule.onNodeWithTag("inventory_flag_toggle_item_1").performClick()
-        composeTestRule.onNodeWithTag("confirm_flag_inventory_button").performClick()
-        assertEquals("Stock Mismatch", flaggedReason)
+        composeTestRule.onNodeWithTag("inventory_stock_toggle_item_1").performClick()
+        assertEquals("item_1", toggledProductId)
 
         composeTestRule.onNodeWithTag("inventory_grid")
             .performScrollToNode(hasText("Mustard Oil (1 L)"))
@@ -360,7 +361,7 @@ class ExampleRobolectricTest {
             override fun observeStoreFeedbacks(uid: String) = flowOf(emptyList<StoreFeedback>())
             override suspend fun toggleStoreOpen(uid: String, isOpen: Boolean) = Result.success(Unit)
             override suspend fun updateStoreProfile(uid: String, updates: Map<String, Any>) = Result.success(Unit)
-            override suspend fun updateOrderStatus(orderId: String, newStatus: String, pickupOtpIfNeeded: String?) = Result.success(Unit)
+            override suspend fun updateOrderStatus(orderId: String, newStatus: String, pickupOtpIfNeeded: String?): Result<String?> = Result.success(null)
             override suspend fun rejectOrder(orderId: String, reason: String) = Result.success(Unit)
             override suspend fun reportOrderSpam(
                 orderId: String, storeId: String, customerUid: String, phone: String, reason: String, riskScore: Int
@@ -374,6 +375,7 @@ class ExampleRobolectricTest {
             override suspend fun deleteCategoryCommissionRule(categoryId: String) = Result.success(Unit)
             override suspend fun saveProductCommissionRule(productId: String, storeId: String, productName: String, percent: Double, enabled: Boolean) = Result.success(Unit)
             override suspend fun deleteProductCommissionRule(productId: String) = Result.success(Unit)
+            override suspend fun uploadProductImage(dataUrl: String): Result<String> = Result.success("")
             override suspend fun saveProduct(uid: String, itemId: String?, itemData: Map<String, Any>) = Result.success(Unit)
             override suspend fun toggleProductStock(uid: String, itemId: String, available: Boolean) = Result.success(Unit)
             override suspend fun deleteProduct(uid: String, itemId: String) = Result.success(Unit)
