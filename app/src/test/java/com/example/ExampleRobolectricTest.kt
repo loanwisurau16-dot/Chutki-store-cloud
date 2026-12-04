@@ -138,6 +138,8 @@ class ExampleRobolectricTest {
 
     @Test
     fun `product form live calculator updates earnings on price cost and commission changes`() {
+        var saveCalls = 0
+        var validationErrorToast = ""
         var rulesState by mutableStateOf(
             CommissionRules(
                 globalCommissionPercent = 10.0,
@@ -154,8 +156,8 @@ class ExampleRobolectricTest {
                     commissionRules = rulesState,
                     availableCategories = StoreUtils.DEFAULT_CATEGORIES,
                     onDismiss = {},
-                    onSave = { _, _, _, _, _, _, _, _, _, _, _, _, _, _ -> },
-                    onToast = { _, _ -> }
+                    onSave = { _, _, _, _, _, _, _, _, _, _, _, _, _, _ -> saveCalls++ },
+                    onToast = { message, kind -> if (kind == ToastKind.DANGER) validationErrorToast = message }
                 )
             }
         }
@@ -189,13 +191,21 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithTag("product_price_input").performTextClearance()
         composeTestRule.onNodeWithTag("product_price_input").performTextInput("100")
         composeTestRule.onNodeWithTag("pricing_validation_error").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("submit_product_button").assertIsNotEnabled()
+        // The submit action stays tappable so it can explain the validation error,
+        // but an invalid price must never reach the onSave callback.
+        composeTestRule.onNodeWithTag("submit_product_button").assertIsEnabled()
+        composeTestRule.onNodeWithTag("submit_product_button").performClick()
+        assertEquals(0, saveCalls)
+        assertTrue(validationErrorToast.contains("less than Purchase Cost"))
 
         // Zero selling price shows validation error and disables save
         composeTestRule.onNodeWithTag("product_price_input").performTextClearance()
         composeTestRule.onNodeWithTag("product_price_input").performTextInput("0")
         composeTestRule.onNodeWithTag("pricing_validation_error").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("submit_product_button").assertIsNotEnabled()
+        composeTestRule.onNodeWithTag("submit_product_button").assertIsEnabled()
+        composeTestRule.onNodeWithTag("submit_product_button").performClick()
+        assertEquals(0, saveCalls)
+        assertTrue(validationErrorToast.contains("Selling Price must be greater than"))
     }
 
     @Test
@@ -673,7 +683,7 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun `auth screen displays direct google login forgot password dialog and email verification gate`() {
+    fun `auth screen displays Cloudflare email login forgot password dialog and verification gate`() {
         var pendingVerification by mutableStateOf(false)
         var resetEmailRequested: String? = null
         var checkVerifiedClicked = false
@@ -703,11 +713,11 @@ class ExampleRobolectricTest {
         }
         composeTestRule.waitForIdle()
 
-        // Direct Google Login is visible
-        composeTestRule.onNodeWithTag("google_signin_button")
-            .performScrollTo()
-            .assertIsDisplayed()
-        composeTestRule.onNodeWithText("Continue with Google").assertIsDisplayed()
+        // Cloudflare email/password is the supported Store sign-in flow.
+        // The old Firebase-era Google Sign-In UI is not part of this app.
+        composeTestRule.onNodeWithTag("login_email_input").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("login_submit_button").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("google_signin_button").assertDoesNotExist()
 
         // Forgot Password opens dialog and dispatches reset email
         composeTestRule.onNodeWithTag("forgot_password_button")
