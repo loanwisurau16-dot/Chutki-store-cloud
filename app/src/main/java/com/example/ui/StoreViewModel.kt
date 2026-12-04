@@ -448,6 +448,14 @@ class StoreViewModel(
             _runtimeTamperState.value = SecurityGuard.inspectRuntimeTamper()
         }
 
+        // A pickup code is a one-time secret. Clear any queued plaintext codes
+        // as soon as the Store session is no longer authenticated.
+        viewModelScope.launch {
+            repo.authSessionFlow.collect { session ->
+                if (!session.isFullyAuthenticated) _pickupCodeNotices.value = emptyList()
+            }
+        }
+
         // Cloudflare D1 polling for incoming KOT orders:
         // fires an immediate sound chime + visual KOT toast notification on arrival.
         viewModelScope.launch {
