@@ -25,18 +25,26 @@ class CloudflareStoreRepository(context: Context) : StoreDataSource {
         launch { sessionState.collect { send(it) } }
         launch {
             while (true) {
-                val session = if (api.isSignedIn) runCatching {
-                    val user = api.getCurrentUser().optJSONObject("user") ?: JSONObject()
-                    AuthSession(
-                        uid = user.optString("id").takeIf { it.isNotBlank() },
-                        email = user.optString("email"),
-                        isEmailVerified = true
-                    )
-                }.getOrElse {
-                    if (it is ChutkiApiException && it.httpStatus == 401) api.signOut()
-                    AuthSession()
-                } else AuthSession()
-                sessionState.value = session
+                if (!api.isSignedIn) {
+                    sessionState.value = AuthSession()
+                } else {
+                    val sessionResult = runCatching {
+                        val user = api.getCurrentUser().optJSONObject("user") ?: JSONObject()
+                        AuthSession(
+                            uid = user.optString("id").takeIf { it.isNotBlank() },
+                            email = user.optString("email"),
+                            isEmailVerified = true
+                        )
+                    }
+                    sessionResult.onSuccess { sessionState.value = it }
+                    sessionResult.onFailure { error ->
+                        // A timeout/offline response is not proof that the JWT expired.
+                        if (error is ChutkiApiException && error.httpStatus == 401) {
+                            api.signOut()
+                            sessionState.value = AuthSession()
+                        }
+                    }
+                }
                 delay(30_000)
             }
         }
@@ -122,7 +130,7 @@ class CloudflareStoreRepository(context: Context) : StoreDataSource {
     override fun observeStoreOrders(uid: String): Flow<List<StoreOrder>> = flow {
         while (true) {
             val orders = runCatching { api.getOrders().optJSONArray("orders") }.getOrNull()
-            emit(buildList {
+            if (orders != null) emit(buildList {
                 if (orders != null) for (i in 0 until orders.length()) {
                     val o = orders.optJSONObject(i) ?: continue
                     val itemsJson = o.optJSONArray("items")
@@ -169,7 +177,7 @@ class CloudflareStoreRepository(context: Context) : StoreDataSource {
     override fun observeStoreProducts(uid: String): Flow<List<ProductItem>> = flow {
         while (true) {
             val products = runCatching { api.getProducts().optJSONArray("products") }.getOrNull()
-            emit(buildList {
+            if (products != null) emit(buildList {
                 if (products != null) for (i in 0 until products.length()) {
                     val p = products.optJSONObject(i) ?: continue
                     add(ProductItem(
@@ -200,7 +208,7 @@ class CloudflareStoreRepository(context: Context) : StoreDataSource {
     override fun observeDeliveryRiders(): Flow<Map<String, DeliveryRider>> = flow {
         while (true) {
             val rows = runCatching { api.getSecurityContext().optJSONArray("riders") }.getOrNull()
-            emit(buildMap {
+            if (rows != null) emit(buildMap {
                 if (rows != null) for (i in 0 until rows.length()) {
                     val row = rows.optJSONObject(i) ?: continue
                     val rider = DeliveryRider(
@@ -219,7 +227,7 @@ class CloudflareStoreRepository(context: Context) : StoreDataSource {
     override fun observeCustomers(): Flow<Map<String, CustomerRecord>> = flow {
         while (true) {
             val rows = runCatching { api.getSecurityContext().optJSONArray("customers") }.getOrNull()
-            emit(buildMap {
+            if (rows != null) emit(buildMap {
                 if (rows != null) for (i in 0 until rows.length()) {
                     val row = rows.optJSONObject(i) ?: continue
                     val uid = row.optString("id")
@@ -275,7 +283,7 @@ class CloudflareStoreRepository(context: Context) : StoreDataSource {
     override fun observeStorePayouts(uid: String): Flow<List<StorePayout>> = flow {
         while (true) {
             val payouts = runCatching { api.getPayouts().optJSONArray("payouts") }.getOrNull()
-            emit(buildList {
+            if (payouts != null) emit(buildList {
                 if (payouts != null) for (i in 0 until payouts.length()) {
                     val row = payouts.optJSONObject(i) ?: continue
                     add(StorePayout(
@@ -297,7 +305,7 @@ class CloudflareStoreRepository(context: Context) : StoreDataSource {
     override fun observeStoreFeedbacks(uid: String): Flow<List<StoreFeedback>> = flow {
         while (true) {
             val rows = runCatching { api.getFeedback().optJSONArray("feedbacks") }.getOrNull()
-            emit(buildList {
+            if (rows != null) emit(buildList {
                 if (rows != null) for (i in 0 until rows.length()) {
                     val row = rows.optJSONObject(i) ?: continue
                     add(StoreFeedback(
