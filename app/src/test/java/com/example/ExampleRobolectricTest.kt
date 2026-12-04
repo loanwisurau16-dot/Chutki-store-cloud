@@ -716,11 +716,10 @@ class ExampleRobolectricTest {
         }
         composeTestRule.waitForIdle()
 
-        // Cloudflare email/password is the supported Store sign-in flow.
-        // The old Firebase-era Google Sign-In UI is not part of this app.
+        // Store sign-in now supports both Cloudflare email/password and Google Credential Manager.
         composeTestRule.onNodeWithTag("login_email_input").assertIsDisplayed()
         composeTestRule.onNodeWithTag("login_submit_button").assertIsDisplayed()
-        assertTrue(composeTestRule.onAllNodesWithTag("google_signin_button").fetchSemanticsNodes().isEmpty())
+        composeTestRule.onNodeWithTag("google_signin_button").assertIsDisplayed()
 
         // Forgot Password opens dialog and dispatches reset email
         composeTestRule.onNodeWithTag("forgot_password_button")
