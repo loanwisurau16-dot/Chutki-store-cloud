@@ -38,6 +38,7 @@ import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlin.math.max
@@ -47,6 +48,11 @@ import kotlin.math.roundToInt
 data class StorePickupCodeNotice(
     val orderId: String,
     val code: String
+)
+
+private data class InventoryOptimisticPatch(
+    val stockQty: Int? = null,
+    val available: Boolean? = null
 )
 
 data class StoreUiState(
@@ -121,6 +127,8 @@ class StoreViewModel(
     private val _runtimeTamperState = MutableStateFlow(false to emptyList<String>())
     private val _toast = MutableStateFlow<ToastMessage?>(null)
     private val _pickupCodeNotices = MutableStateFlow<List<StorePickupCodeNotice>>(emptyList())
+    // Inventory buttons update this local overlay immediately; D1 reconciliation runs in the background.
+    private val _inventoryOptimisticPatches = MutableStateFlow<Map<String, InventoryOptimisticPatch>>(emptyMap())
     private val alertedKotOrderIds = mutableSetOf<String>()
     private var failedLoginAttempts = 0
 
@@ -196,6 +204,19 @@ class StoreViewModel(
                 )
             }
         }
+    }.onEach { bundle ->
+        // Reconcile successful optimistic edits once a products poll returns the matching D1 values.
+        if (bundle != null && _inventoryOptimisticPatches.value.isNotEmpty()) {
+            val serverProducts = bundle.products.associateBy { it.itemId }
+            val current = _inventoryOptimisticPatches.value
+            val remaining = current.filter { (id, patch) ->
+                val product = serverProducts[id] ?: return@filter true
+                val stockConfirmed = patch.stockQty == null || product.stockQty == patch.stockQty
+                val availabilityConfirmed = patch.available == null || product.available == patch.available
+                !(stockConfirmed && availabilityConfirmed)
+            }
+            if (remaining != current) _inventoryOptimisticPatches.value = remaining
+        }
     }
 
     private data class UiControlBundle(
@@ -250,8 +271,9 @@ class StoreViewModel(
         repo.authSessionFlow,
         uiControlFlow,
         _toast,
-        _pickupCodeNotices
-    ) { bundle, authSession, controls, toast, pickupCodeNotices ->
+        _pickupCodeNotices,
+        _inventoryOptimisticPatches
+    ) { bundle, authSession, controls, toast, pickupCodeNotices, inventoryPatches ->
         val tab = controls.tab
         val showAdminHub = controls.showAdminHub
         val showEarningsDash = controls.showEarningsDashboard
@@ -282,7 +304,17 @@ class StoreViewModel(
             )
         } else {
             val effectiveRules = EarningsCalculator.effectiveRules(bundle.commissionRules, bundle.adminSettings)
-            val productIndex = EarningsCalculator.buildProductIndex(bundle.products)
+            val displayedProducts = bundle.products.map { product ->
+                val patch = inventoryPatches[product.itemId] ?: return@map product
+                val stock = patch.stockQty ?: product.stockQty
+                val available = patch.available ?: product.available
+                product.copy(
+                    stockQty = stock,
+                    available = available,
+                    serverInStock = if (stock == null) product.serverInStock else available && stock > 0
+                )
+            }
+            val productIndex = EarningsCalculator.buildProductIndex(displayedProducts)
 
             val activeOrders = bundle.orders.filter {
                 it.status != "DELIVERED" && it.status != "CANCELLED" && it.status != "REFUNDED"
@@ -413,7 +445,7 @@ class StoreViewModel(
                 allOrders = bundle.orders,
                 activeOrders = activeOrders,
                 ringingOrderCount = ringingCount,
-                products = bundle.products,
+                products = displayedProducts,
                 deliveryRiders = bundle.riders,
                 customers = bundle.customers,
                 adminSettings = bundle.adminSettings,
@@ -1083,9 +1115,24 @@ class StoreViewModel(
         }
     }
 
+    private fun setOptimisticStock(productId: String, value: Int?) {
+        val current = _inventoryOptimisticPatches.value
+        val patch = (current[productId] ?: InventoryOptimisticPatch()).copy(stockQty = value)
+        _inventoryOptimisticPatches.value = if (patch.stockQty == null && patch.available == null) current - productId else current + (productId to patch)
+    }
+
+    private fun setOptimisticAvailability(productId: String, value: Boolean?) {
+        val current = _inventoryOptimisticPatches.value
+        val patch = (current[productId] ?: InventoryOptimisticPatch()).copy(available = value)
+        _inventoryOptimisticPatches.value = if (patch.stockQty == null && patch.available == null) current - productId else current + (productId to patch)
+    }
+
     fun toggleProductStock(item: ProductItem) {
         val state = uiState.value
         val next = !item.available
+        val previousPatch = _inventoryOptimisticPatches.value[item.itemId]?.available
+        // Compose reflects the toggle on the next frame; the network write does not block the UI.
+        setOptimisticAvailability(item.itemId, next)
         viewModelScope.launch {
             repo.toggleProductStock(state.uid, item.itemId, next).onSuccess {
                 showToast(
@@ -1096,6 +1143,9 @@ class StoreViewModel(
                     },
                     ToastKind.INFO
                 )
+            }.onFailure {
+                setOptimisticAvailability(item.itemId, previousPatch)
+                showToast("Listing update failed: ${it.localizedMessage}", ToastKind.DANGER)
             }
         }
     }
@@ -1145,10 +1195,16 @@ class StoreViewModel(
 
     fun updateStockQty(item: ProductItem, newQty: Int) {
         val state = uiState.value
+        val safeQty = newQty.coerceIn(0, 1_000_000)
+        val previousPatch = _inventoryOptimisticPatches.value[item.itemId]?.stockQty
+        if (item.stockQty == safeQty) return
+        // Stock number and meter update locally immediately; Worker persistence runs asynchronously.
+        setOptimisticStock(item.itemId, safeQty)
         viewModelScope.launch {
-            repo.updateProductStockQty(state.uid, item.itemId, newQty).onSuccess {
-                showToast("Stock level updated to ${newQty.coerceAtLeast(0)} units.", ToastKind.INFO)
+            repo.updateProductStockQty(state.uid, item.itemId, safeQty).onSuccess {
+                showToast("Stock level updated to $safeQty units.", ToastKind.INFO)
             }.onFailure {
+                setOptimisticStock(item.itemId, previousPatch)
                 showToast("Stock update failed: ${it.localizedMessage}", ToastKind.DANGER)
             }
         }
