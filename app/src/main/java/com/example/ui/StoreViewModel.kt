@@ -205,8 +205,11 @@ class StoreViewModel(
             }
         }
     }.onEach { bundle ->
-        // Reconcile successful optimistic edits once a products poll returns the matching D1 values.
-        if (bundle != null && _inventoryOptimisticPatches.value.isNotEmpty()) {
+        if (bundle == null) {
+            _inventoryOptimisticPatches.value = emptyMap()
+        } else if (_inventoryOptimisticPatches.value.isNotEmpty()) {
+            // Reconcile successful optimistic edits once a products poll returns the matching D1 values.
+
             val serverProducts = bundle.products.associateBy { it.itemId }
             val current = _inventoryOptimisticPatches.value
             val remaining = current.filter { (id, patch) ->
@@ -266,14 +269,13 @@ class StoreViewModel(
         )
     }
 
-    val uiState: StateFlow<StoreUiState> = combine(
+    private val baseUiState: StateFlow<StoreUiState> = combine(
         storeBundleFlow,
         repo.authSessionFlow,
         uiControlFlow,
         _toast,
-        _pickupCodeNotices,
-        _inventoryOptimisticPatches
-    ) { bundle, authSession, controls, toast, pickupCodeNotices, inventoryPatches ->
+        _pickupCodeNotices
+    ) { bundle, authSession, controls, toast, pickupCodeNotices ->
         val tab = controls.tab
         val showAdminHub = controls.showAdminHub
         val showEarningsDash = controls.showEarningsDashboard
@@ -304,17 +306,7 @@ class StoreViewModel(
             )
         } else {
             val effectiveRules = EarningsCalculator.effectiveRules(bundle.commissionRules, bundle.adminSettings)
-            val displayedProducts = bundle.products.map { product ->
-                val patch = inventoryPatches[product.itemId] ?: return@map product
-                val stock = patch.stockQty ?: product.stockQty
-                val available = patch.available ?: product.available
-                product.copy(
-                    stockQty = stock,
-                    available = available,
-                    serverInStock = if (stock == null) product.serverInStock else available && stock > 0
-                )
-            }
-            val productIndex = EarningsCalculator.buildProductIndex(displayedProducts)
+            val productIndex = EarningsCalculator.buildProductIndex(bundle.products)
 
             val activeOrders = bundle.orders.filter {
                 it.status != "DELIVERED" && it.status != "CANCELLED" && it.status != "REFUNDED"
@@ -445,7 +437,7 @@ class StoreViewModel(
                 allOrders = bundle.orders,
                 activeOrders = activeOrders,
                 ringingOrderCount = ringingCount,
-                products = displayedProducts,
+                products = bundle.products,
                 deliveryRiders = bundle.riders,
                 customers = bundle.customers,
                 adminSettings = bundle.adminSettings,
@@ -469,6 +461,25 @@ class StoreViewModel(
                 pickupCodeNotices = pickupCodeNotices
             )
         }
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = StoreUiState()
+    )
+
+    // Render inventory changes locally immediately, then reconcile them with the next D1 poll.
+    val uiState: StateFlow<StoreUiState> = combine(baseUiState, _inventoryOptimisticPatches) { state, patches ->
+        if (patches.isEmpty() || state.products.isEmpty()) state
+        else state.copy(products = state.products.map { product ->
+            val patch = patches[product.itemId] ?: return@map product
+            val stock = patch.stockQty ?: product.stockQty
+            val available = patch.available ?: product.available
+            product.copy(
+                stockQty = stock,
+                available = available,
+                serverInStock = if (stock == null) product.serverInStock else available && stock > 0
+            )
+        })
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),
