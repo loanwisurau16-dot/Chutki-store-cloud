@@ -987,11 +987,16 @@ class StoreViewModel(
             return
         }
         val cleanName = StoreUtils.sanitizeText(name)
+        val cleanDescription = StoreUtils.sanitizeText(description)
         var cleanImg = StoreUtils.cleanAndResolveImageUrl(imageUrlRaw)
         val galleryDataUrl = imageUrlRaw.takeIf { it.startsWith("data:image/", ignoreCase = true) }
 
         if (cleanName.isBlank()) {
             showToast("Product name enter karein!", ToastKind.DANGER)
+            return
+        }
+        if (cleanDescription.length > 240) {
+            showToast("Product description 240 characters se chhota rakhein!", ToastKind.DANGER)
             return
         }
 
@@ -1042,7 +1047,7 @@ class StoreViewModel(
             "saleBadgeText" to StoreUtils.sanitizeText(saleBadgeText),
             "searchKeywords" to StoreUtils.sanitizeText(searchKeywords),
             "category" to category.trim().uppercase(),
-            "description" to StoreUtils.sanitizeText(description),
+            "description" to cleanDescription,
             "imageUrl" to cleanImg,
             "available" to available,
             "adminApproved" to false,
