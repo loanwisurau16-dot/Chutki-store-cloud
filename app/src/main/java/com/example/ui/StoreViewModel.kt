@@ -941,6 +941,8 @@ class StoreViewModel(
                     if (newStatus) "Dukaan OPEN ho gayi!" else "Dukaan CLOSED mark ho gayi.",
                     if (newStatus) ToastKind.SUCCESS else ToastKind.INFO
                 )
+            }.onFailure { error ->
+                showToast("Store status update failed: ${error.localizedMessage ?: "Network error"}", ToastKind.DANGER)
             }
         }
     }
