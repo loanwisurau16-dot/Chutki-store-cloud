@@ -401,38 +401,13 @@ class CloudflareStoreRepository(context: Context) : StoreDataSource {
         if (itemId.isNullOrBlank()) api.createProduct(payload) else api.updateProduct(itemId, payload)
     }
     override suspend fun toggleProductStock(uid: String, itemId: String, available: Boolean): Result<Unit> = apiResult {
-        val product = api.getProducts().optJSONArray("products")?.let { arr ->
-            (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }.firstOrNull { it.optString("id") == itemId }
-        } ?: error("Product not found")
-        api.updateProduct(itemId, JSONObject()
-            .put("name", product.optString("name"))
-            .put("description", product.optString("description"))
-            .put("price", product.optLong("price_paise") / 100.0)
-            .put("mrp", product.optLong("mrp_paise", product.optLong("price_paise")) / 100.0)
-            .put("discount_percent", product.optInt("discount_percent"))
-            .put("category", product.optString("category"))
-            .put("search_keywords", product.optString("search_keywords"))
-            .put("stock", product.optInt("stock"))
-            .put("available", available)
-            .put("image_key", product.optString("image_key")))
+        api.updateProductInventory(itemId, available = available)
     }
     override suspend fun deleteProduct(uid: String, itemId: String): Result<Unit> = apiResult { api.deleteProduct(itemId) }
     override suspend fun setInventoryApproval(uid: String, itemId: String, approved: Boolean): Result<Unit> = unsupported()
     override suspend fun setInventoryFlag(uid: String, itemId: String, flagged: Boolean, reason: String): Result<Unit> = unsupported()
     override suspend fun updateProductStockQty(uid: String, itemId: String, stockQty: Int): Result<Unit> = apiResult {
-        val product = api.getProducts().optJSONArray("products")?.let { arr ->
-            (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }.firstOrNull { it.optString("id") == itemId }
-        } ?: error("Product not found")
-        api.updateProduct(itemId, JSONObject()
-            .put("name", product.optString("name"))
-            .put("description", product.optString("description"))
-            .put("price", product.optLong("price_paise") / 100.0)
-            .put("mrp", product.optLong("mrp_paise", product.optLong("price_paise")) / 100.0)
-            .put("discount_percent", product.optInt("discount_percent"))
-            .put("category", product.optString("category"))
-            .put("search_keywords", product.optString("search_keywords"))
-            .put("stock", stockQty.coerceAtLeast(0))
-            .put("image_key", product.optString("image_key")))
+        api.updateProductInventory(itemId, stock = stockQty.coerceIn(0, 1_000_000))
     }
     override suspend fun quickSeedProducts(uid: String, rules: CommissionRules): Result<Unit> = unsupported()
     override suspend fun requestPayout(payout: Map<String, Any>): Result<Unit> = apiResult {
