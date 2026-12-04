@@ -63,6 +63,30 @@ class ChutkiApiClient(context: Context) {
         result
     }
 
+    suspend fun loginWithGoogleIdToken(idToken: String): JSONObject = withContext(Dispatchers.IO) {
+        val result = request(
+            method = "POST",
+            path = "/api/auth/google",
+            body = JSONObject().put("idToken", idToken).put("role", "store"),
+            authenticated = false
+        )
+        val user = result.optJSONObject("user")
+            ?: throw ChutkiApiException("Google login response did not include a user.")
+        if (user.optString("role") != "store") {
+            throw ChutkiApiException("This Google account is not a Store account.")
+        }
+        val token = result.optString("token")
+        if (token.isBlank()) throw ChutkiApiException("Google login response did not include a session token.")
+        preferences.edit()
+            .putString(KEY_TOKEN, token)
+            .putString(KEY_USER_ID, user.optString("id"))
+            .putString(KEY_EMAIL, user.optString("email"))
+            .putString(KEY_NAME, user.optString("name"))
+            .apply()
+        invalidateEarningsCache()
+        result
+    }
+
     suspend fun getCurrentUser(): JSONObject = get("/api/auth/me")
 
     suspend fun requestPasswordReset(email: String): JSONObject =
