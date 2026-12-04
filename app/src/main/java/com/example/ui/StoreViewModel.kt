@@ -44,6 +44,11 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 
+data class StorePickupCodeNotice(
+    val orderId: String,
+    val code: String
+)
+
 data class StoreUiState(
     val isAuthenticated: Boolean = false,
     val uid: String = "",
@@ -89,7 +94,8 @@ data class StoreUiState(
     val totalEstimatedProfit: Double = 0.0,
     val totalSettled: Double = 0.0,
     val pendingPayoutBalance: Double = 0.0,
-    val activeToast: ToastMessage? = null
+    val activeToast: ToastMessage? = null,
+    val pickupCodeNotices: List<StorePickupCodeNotice> = emptyList()
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -114,6 +120,7 @@ class StoreViewModel(
     private val _safeMarkedOrderIds = MutableStateFlow<Set<String>>(emptySet())
     private val _runtimeTamperState = MutableStateFlow(false to emptyList<String>())
     private val _toast = MutableStateFlow<ToastMessage?>(null)
+    private val _pickupCodeNotices = MutableStateFlow<List<StorePickupCodeNotice>>(emptyList())
     private val alertedKotOrderIds = mutableSetOf<String>()
     private var failedLoginAttempts = 0
 
@@ -242,8 +249,9 @@ class StoreViewModel(
         storeBundleFlow,
         repo.authSessionFlow,
         uiControlFlow,
-        _toast
-    ) { bundle, authSession, controls, toast ->
+        _toast,
+        _pickupCodeNotices
+    ) { bundle, authSession, controls, toast, pickupCodeNotices ->
         val tab = controls.tab
         val showAdminHub = controls.showAdminHub
         val showEarningsDash = controls.showEarningsDashboard
@@ -269,7 +277,8 @@ class StoreViewModel(
                 showSecurityShield = false,
                 soundEnabled = sound,
                 securityConfig = controls.securityConfig,
-                activeToast = toast
+                activeToast = toast,
+                pickupCodeNotices = emptyList()
             )
         } else {
             val effectiveRules = EarningsCalculator.effectiveRules(bundle.commissionRules, bundle.adminSettings)
@@ -424,7 +433,8 @@ class StoreViewModel(
                 totalEstimatedProfit = totalProfit,
                 totalSettled = settled,
                 pendingPayoutBalance = pendingBalance,
-                activeToast = toast
+                activeToast = toast,
+                pickupCodeNotices = pickupCodeNotices
             )
         }
     }.stateIn(
@@ -846,6 +856,7 @@ class StoreViewModel(
     }
 
     fun logout() {
+        _pickupCodeNotices.value = emptyList()
         repo.signOut()
         _authError.value = ""
         _authSuccessMessage.value = ""
@@ -903,7 +914,11 @@ class StoreViewModel(
                 )
                 repo.syncOrderEarningsLedger(syncedEntry)
                 if (newStatus == "READY_FOR_PICKUP" && !pickupCode.isNullOrBlank()) {
-                    showToast("Order ready. Share pickup confirmation code $pickupCode with the rider.", ToastKind.SUCCESS)
+                    val notice = StorePickupCodeNotice(orderId = order.orderId, code = pickupCode)
+                    _pickupCodeNotices.value = (
+                        _pickupCodeNotices.value.filterNot { it.orderId == order.orderId } + notice
+                    ).takeLast(10)
+                    showToast("Order ready. Copy the pickup code below and share it with the assigned rider.", ToastKind.SUCCESS)
                 } else {
                     showToast("Order status: $newStatus!", ToastKind.INFO)
                 }
@@ -911,6 +926,10 @@ class StoreViewModel(
                 showToast("Update failed: ${it.localizedMessage}", ToastKind.DANGER)
             }
         }
+    }
+
+    fun dismissPickupCodeNotice(orderId: String) {
+        _pickupCodeNotices.value = _pickupCodeNotices.value.filterNot { it.orderId == orderId }
     }
 
     fun rejectOrder(orderId: String, reason: String) {
