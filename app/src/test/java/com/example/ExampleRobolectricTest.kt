@@ -11,6 +11,7 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -39,6 +40,7 @@ import com.example.model.StoreOrder
 import com.example.model.StorePayout
 import com.example.model.StoreProfile
 import com.example.model.StoreSummaryReport
+import com.example.model.ToastKind
 import com.example.ui.StoreViewModel
 import com.example.ui.components.PartnerToastBanner
 import com.example.ui.components.ProductEditorFormContent
@@ -79,9 +81,9 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun `inventory screen displays stock levels and triggers approve and flag toggles`() {
-        var approvedClickedId: String? = null
-        var flaggedReason: String? = null
+    fun `inventory screen displays stock levels and forwards inventory updates`() {
+        var updatedStock: Pair<String, Int>? = null
+        var toggledProductId: String? = null
         val products = listOf(
             ProductItem(
                 itemId = "item_1",
@@ -109,10 +111,12 @@ class ExampleRobolectricTest {
             GossaigaonStoreTheme {
                 InventoryScreen(
                     products = products,
-                    onToggleApprove = { approvedClickedId = it.itemId },
-                    onToggleFlag = { _, reason -> flaggedReason = reason },
-                    onUpdateStockQty = { _, _ -> },
-                    onToggleStock = {}
+                    onUpdateStockQty = { product, quantity ->
+                        updatedStock = product.itemId to quantity
+                    },
+                    onToggleStock = { product ->
+                        toggledProductId = product.itemId
+                    }
                 )
             }
         }
@@ -122,12 +126,11 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithText("Fresh Potatoes (1 kg)").assertIsDisplayed()
         composeTestRule.onNodeWithText("Low Stock (4 units)").assertIsDisplayed()
 
-        composeTestRule.onNodeWithTag("inventory_approve_toggle_item_1").performClick()
-        assertEquals("item_1", approvedClickedId)
+        composeTestRule.onNodeWithTag("stock_inc_item_1").performClick()
+        assertEquals("item_1" to 5, updatedStock)
 
-        composeTestRule.onNodeWithTag("inventory_flag_toggle_item_1").performClick()
-        composeTestRule.onNodeWithTag("confirm_flag_inventory_button").performClick()
-        assertEquals("Stock Mismatch", flaggedReason)
+        composeTestRule.onNodeWithTag("inventory_stock_toggle_item_1").performClick()
+        assertEquals("item_1", toggledProductId)
 
         composeTestRule.onNodeWithTag("inventory_grid")
             .performScrollToNode(hasText("Mustard Oil (1 L)"))
@@ -137,6 +140,9 @@ class ExampleRobolectricTest {
 
     @Test
     fun `product form live calculator updates earnings on price cost and commission changes`() {
+        var saveCalls = 0
+        var validationErrorToast = ""
+        var validationToastKind: ToastKind? = null
         var rulesState by mutableStateOf(
             CommissionRules(
                 globalCommissionPercent = 10.0,
@@ -153,8 +159,8 @@ class ExampleRobolectricTest {
                     commissionRules = rulesState,
                     availableCategories = StoreUtils.DEFAULT_CATEGORIES,
                     onDismiss = {},
-                    onSave = { _, _, _, _, _, _, _, _, _, _, _, _, _, _ -> },
-                    onToast = { _, _ -> }
+                    onSave = { _, _, _, _, _, _, _, _, _, _, _, _, _, _ -> saveCalls++ },
+                    onToast = { message, kind -> validationErrorToast = message; validationToastKind = kind }
                 )
             }
         }
@@ -188,13 +194,21 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithTag("product_price_input").performTextClearance()
         composeTestRule.onNodeWithTag("product_price_input").performTextInput("100")
         composeTestRule.onNodeWithTag("pricing_validation_error").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("submit_product_button").assertIsNotEnabled()
+        // The submit action stays tappable so it can explain the validation error,
+        // but an invalid price must never reach the onSave callback.
+        composeTestRule.onNodeWithTag("submit_product_button").performScrollTo().assertIsEnabled()
+        composeTestRule.onNodeWithTag("submit_product_button").performClick()
+        assertEquals(0, saveCalls)
+        assertTrue("Expected loss-making validation toast, received kind=$validationToastKind message=[$validationErrorToast]", validationErrorToast.contains("less than Purchase Cost"))
 
-        // Zero selling price shows validation error and disables save
+        // Zero selling price shows validation error and blocks the save callback
         composeTestRule.onNodeWithTag("product_price_input").performTextClearance()
         composeTestRule.onNodeWithTag("product_price_input").performTextInput("0")
         composeTestRule.onNodeWithTag("pricing_validation_error").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("submit_product_button").assertIsNotEnabled()
+        composeTestRule.onNodeWithTag("submit_product_button").performScrollTo().assertIsEnabled()
+        composeTestRule.onNodeWithTag("submit_product_button").performClick()
+        assertEquals(0, saveCalls)
+        assertTrue("Expected zero-price validation toast, received kind=$validationToastKind message=[$validationErrorToast]", validationErrorToast.contains("Selling Price must be greater than"))
     }
 
     @Test
@@ -360,7 +374,7 @@ class ExampleRobolectricTest {
             override fun observeStoreFeedbacks(uid: String) = flowOf(emptyList<StoreFeedback>())
             override suspend fun toggleStoreOpen(uid: String, isOpen: Boolean) = Result.success(Unit)
             override suspend fun updateStoreProfile(uid: String, updates: Map<String, Any>) = Result.success(Unit)
-            override suspend fun updateOrderStatus(orderId: String, newStatus: String, pickupOtpIfNeeded: String?) = Result.success(Unit)
+            override suspend fun updateOrderStatus(orderId: String, newStatus: String, pickupOtpIfNeeded: String?): Result<String?> = Result.success(null)
             override suspend fun rejectOrder(orderId: String, reason: String) = Result.success(Unit)
             override suspend fun reportOrderSpam(
                 orderId: String, storeId: String, customerUid: String, phone: String, reason: String, riskScore: Int
@@ -374,6 +388,7 @@ class ExampleRobolectricTest {
             override suspend fun deleteCategoryCommissionRule(categoryId: String) = Result.success(Unit)
             override suspend fun saveProductCommissionRule(productId: String, storeId: String, productName: String, percent: Double, enabled: Boolean) = Result.success(Unit)
             override suspend fun deleteProductCommissionRule(productId: String) = Result.success(Unit)
+            override suspend fun uploadProductImage(dataUrl: String): Result<String> = Result.success("")
             override suspend fun saveProduct(uid: String, itemId: String?, itemData: Map<String, Any>) = Result.success(Unit)
             override suspend fun toggleProductStock(uid: String, itemId: String, available: Boolean) = Result.success(Unit)
             override suspend fun deleteProduct(uid: String, itemId: String) = Result.success(Unit)
@@ -520,13 +535,13 @@ class ExampleRobolectricTest {
 
         composeTestRule.onNodeWithTag("ledger_filter_reversed").performClick()
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("ledger_entry_ord_101").assertDoesNotExist()
+        assertTrue(composeTestRule.onAllNodesWithTag("ledger_entry_ord_101").fetchSemanticsNodes().isEmpty())
         composeTestRule.onNodeWithTag("ledger_entry_ord_102").assertIsDisplayed()
 
         composeTestRule.onNodeWithTag("ledger_filter_delivered").performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("ledger_entry_ord_101").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("ledger_entry_ord_102").assertDoesNotExist()
+        assertTrue(composeTestRule.onAllNodesWithTag("ledger_entry_ord_102").fetchSemanticsNodes().isEmpty())
 
         composeTestRule.onNodeWithTag("earnings_dashboard_back_button").performClick()
         assertTrue(backClicked)
@@ -671,7 +686,7 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun `auth screen displays direct google login forgot password dialog and email verification gate`() {
+    fun `auth screen displays Cloudflare email login forgot password dialog and verification gate`() {
         var pendingVerification by mutableStateOf(false)
         var resetEmailRequested: String? = null
         var checkVerifiedClicked = false
@@ -701,11 +716,11 @@ class ExampleRobolectricTest {
         }
         composeTestRule.waitForIdle()
 
-        // Direct Google Login is visible
-        composeTestRule.onNodeWithTag("google_signin_button")
-            .performScrollTo()
-            .assertIsDisplayed()
-        composeTestRule.onNodeWithText("Continue with Google").assertIsDisplayed()
+        // Cloudflare email/password is the supported Store sign-in flow.
+        // The old Firebase-era Google Sign-In UI is not part of this app.
+        composeTestRule.onNodeWithTag("login_email_input").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("login_submit_button").assertIsDisplayed()
+        assertTrue(composeTestRule.onAllNodesWithTag("google_signin_button").fetchSemanticsNodes().isEmpty())
 
         // Forgot Password opens dialog and dispatches reset email
         composeTestRule.onNodeWithTag("forgot_password_button")
