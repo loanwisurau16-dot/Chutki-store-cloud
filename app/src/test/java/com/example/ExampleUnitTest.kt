@@ -57,11 +57,25 @@ class ExampleUnitTest {
     }
 
     @Test
-    fun pickupCode_usesExplicitOtpOrDeterministicFourDigitHash() {
+    fun pickupCode_onlyDisplaysServerIssuedOtp() {
         assertEquals("4321", StoreUtils.getStorePickupCode("4321", "-Order123"))
-        val generated = StoreUtils.getStorePickupCode("", "-Order123456")
-        assertEquals(4, generated.length)
-        assertEquals(generated, StoreUtils.getStorePickupCode(null, "-Order123456"))
+        assertEquals("", StoreUtils.getStorePickupCode("", "-Order123456"))
+        assertEquals("", StoreUtils.getStorePickupCode(null, "-Order123456"))
+        assertEquals("", StoreUtils.getStorePickupCode("12345", "-Order123456"))
+        assertEquals("", StoreUtils.getStorePickupCode("abcd", "-Order123456"))
+    }
+
+    @Test
+    fun imageUrlCleanup_resolvesD1ProductImageKeysThroughSharedWorker() {
+        val key = "products/store-123/550e8400-e29b-41d4-a716-446655440000.jpg"
+        assertEquals(
+            "https://chutki-api.nurhussainpramanik15.workers.dev/api/product-images/$key",
+            StoreUtils.cleanAndResolveImageUrl(key)
+        )
+        assertEquals(
+            "https://chutki-api.nurhussainpramanik15.workers.dev/api/product-images/$key",
+            StoreUtils.cleanAndResolveImageUrl("/api/product-images/$key")
+        )
     }
 
     @Test
