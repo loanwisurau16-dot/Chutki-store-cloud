@@ -134,36 +134,6 @@ fun PartnerConsoleScaffold(
         )
     }
 
-    if (state.showAdminCommissionHub) {
-        AdminCommissionScreen(
-            currentStoreId = state.uid,
-            currentStoreName = state.storeProfile.name,
-            commissionRules = state.commissionRules,
-            products = state.products,
-            availableCategories = state.adminSettings.customCategories,
-            allStores = state.allStores,
-            storeReports = state.storeReports,
-            ledgerEntries = state.allLedgerEntries.values.sortedByDescending { it.createdAt },
-            onBack = { viewModel.closeAdminCommissionHub() },
-            onSaveGlobal = { pct, enabled, allowLoss ->
-                viewModel.saveGlobalCommissionSettings(pct, enabled, allowLoss)
-            },
-            onSaveStoreRule = { storeId, storeName, pct, enabled ->
-                viewModel.saveStoreCommissionRule(storeId, storeName, pct, enabled)
-            },
-            onDeleteStoreRule = { storeId -> viewModel.deleteStoreCommissionRule(storeId) },
-            onSaveCategoryRule = { catId, catName, pct, enabled ->
-                viewModel.saveCategoryCommissionRule(catId, catName, pct, enabled)
-            },
-            onDeleteCategoryRule = { catId -> viewModel.deleteCategoryCommissionRule(catId) },
-            onSaveProductRule = { prodId, storeId, prodName, pct, enabled ->
-                viewModel.saveProductCommissionRule(prodId, storeId, prodName, pct, enabled)
-            },
-            onDeleteProductRule = { prodId -> viewModel.deleteProductCommissionRule(prodId) }
-        )
-        return
-    }
-
     var reportsSubTab by remember { mutableIntStateOf(0) }
 
     if (state.showEarningsDashboard) {
@@ -213,7 +183,6 @@ fun PartnerConsoleScaffold(
                     onToggleSound = { viewModel.toggleSound() },
                     onOpenEarningsDashboard = { viewModel.openEarningsDashboard() },
                     onOpenSecurityShield = { viewModel.openSecurityShield() },
-                    onOpenAdminCommission = { viewModel.openAdminCommissionHub() },
                     onLogout = {
                         scope.launch { viewModel.logout() }
                     }
@@ -469,8 +438,7 @@ fun PartnerConsoleScaffold(
                             securityPosture = state.securityPosture,
                             securityConfig = state.securityConfig,
                             onOpenSecurityShield = { viewModel.openSecurityShield() },
-                            onOpenAdminCommission = { viewModel.openAdminCommissionHub() },
-                            onSaveProfile = { name, upi, cuisine, phone, discPct, discMin, addr, hrs, img, lat, lng ->
+                                    onSaveProfile = { name, upi, cuisine, phone, discPct, discMin, addr, hrs, img, lat, lng ->
                                 viewModel.saveStoreProfile(
                                     name, upi, cuisine, phone, discPct, discMin, addr, hrs, img, lat, lng
                                 )
@@ -495,7 +463,6 @@ private fun PartnerTopBarAndAlerts(
     onToggleSound: () -> Unit,
     onOpenEarningsDashboard: () -> Unit,
     onOpenSecurityShield: () -> Unit,
-    onOpenAdminCommission: () -> Unit,
     onLogout: () -> Unit
 ) {
     Surface(
@@ -819,37 +786,20 @@ private fun PartnerTopBarAndAlerts(
                         }
                     }
 
-                    // Admin Commission Management Pill
-                    val resolvedStoreComm = remember(state.uid, state.commissionRules) {
-                        EarningsCalculator.resolveCommission(null, state.uid, null, state.commissionRules)
-                    }
+                    // Store role sees the applied platform rate as read-only information.
                     Surface(
                         color = SunnyYellow.copy(alpha = 0.24f),
                         shape = RoundedCornerShape(20.dp),
                         border = BorderStroke(1.dp, SunnyYellow),
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(20.dp))
-                            .clickable { onOpenAdminCommission() }
-                            .testTag("admin_commission_hub_button")
+                        modifier = Modifier.testTag("store_platform_commission_rate")
                     ) {
-                        Row(
+                        Text(
+                            text = "Platform ${EarningsCalculator.formatPercent(state.commissionRules.globalCommissionPercent)}",
                             modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.AdminPanelSettings,
-                                contentDescription = "Admin Commission Management",
-                                tint = SunnyAmberInk,
-                                modifier = Modifier.size(15.dp)
-                            )
-                            Text(
-                                text = "Comm ${EarningsCalculator.formatPercent(resolvedStoreComm.percent)}",
-                                color = SunnyAmberInk,
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.ExtraBold
-                            )
-                        }
+                            color = SunnyAmberInk,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.ExtraBold
+                        )
                     }
                 }
             }
