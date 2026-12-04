@@ -113,7 +113,19 @@ object StoreUtils {
         if (url.startsWith("http://", ignoreCase = true)) {
             url = "https://" + url.substring(7)
         }
-        return if (url.startsWith("https://", ignoreCase = true)) url else ""
+        if (url.startsWith("https://", ignoreCase = true)) return url
+
+        // Store catalog returns D1 image_key (e.g. products/<store>/<uuid>.jpg),
+        // not a browser URL. Resolve that key through the shared Worker image route.
+        val relativePath = when {
+            url.startsWith("/api/", ignoreCase = true) -> url
+            url.startsWith("api/", ignoreCase = true) -> "/$url"
+            Regex("^products/[A-Za-z0-9_-]+/[A-Fa-f0-9-]+\\.(jpg|png|webp)$", RegexOption.IGNORE_CASE).matches(url) ->
+                "/api/product-images/" + url.split('/').joinToString("/") { java.net.URLEncoder.encode(it, "UTF-8").replace("+", "%20") }
+            else -> return ""
+        }
+        if (relativePath.contains("..")) return ""
+        return ChutkiApiClient.BASE_URL.trimEnd('/') + relativePath
     }
 
     fun decodeBase64DataUri(dataUri: String): Bitmap? {
