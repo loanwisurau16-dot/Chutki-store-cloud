@@ -23,7 +23,6 @@ import java.net.URLDecoder
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.pow
@@ -66,13 +65,11 @@ object StoreUtils {
         return Regex("^[a-zA-Z0-9.\\-_]{2,256}@[a-zA-Z]{2,64}$").matches((upi ?: "").trim())
     }
 
-    fun getStorePickupCode(pickupOtp: String?, orderId: String): String {
-        if (!pickupOtp.isNullOrBlank()) return pickupOtp
-        var hash = 0
-        for (ch in orderId) {
-            hash = ((hash shl 5) - hash) + ch.code
-        }
-        return ((abs(hash) % 9000) + 1000).toString()
+    fun getStorePickupCode(pickupOtp: String?, @Suppress("UNUSED_PARAMETER") orderId: String): String {
+        // Never derive a pickup credential from a public order ID. The Worker
+        // stores only a random code hash; plaintext is returned only at issue/reissue.
+        val code = pickupOtp?.trim().orEmpty()
+        return code.takeIf { Regex("^\\d{4}$").matches(it) }.orEmpty()
     }
 
     fun cleanAndResolveImageUrl(rawUrl: String?): String {
