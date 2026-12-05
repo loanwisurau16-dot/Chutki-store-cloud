@@ -26,7 +26,10 @@ class CloudflareStoreRepository(context: Context) : StoreDataSource {
         launch {
             while (true) {
                 if (!api.isSignedIn) {
-                    sessionState.value = AuthSession()
+                    // Preserve the pending email-verification gate while there is no JWT yet.
+                    if (!sessionState.value.requiresEmailVerification) {
+                        sessionState.value = AuthSession()
+                    }
                 } else {
                     val sessionResult = runCatching {
                         val user = api.getCurrentUser().optJSONObject("user") ?: JSONObject()
@@ -53,16 +56,26 @@ class CloudflareStoreRepository(context: Context) : StoreDataSource {
     override val authUidFlow: Flow<String?> = authSessionFlow.map { it.uid }
 
     override suspend fun signIn(email: String, password: String): Result<String> = runCatching {
-        val result = api.login(email, password)
-        val user = result.optJSONObject("user") ?: error("Invalid login response")
-        if (!user.optString("role").equals("store", ignoreCase = true)) {
-            api.signOut()
-            error("This login is for approved Store Partner accounts only.")
+        try {
+            val result = api.login(email, password)
+            val user = result.optJSONObject("user") ?: error("Invalid login response")
+            if (!user.optString("role").equals("store", ignoreCase = true)) {
+                api.signOut()
+                error("This login is for approved Store Partner accounts only.")
+            }
+            val uid = user.optString("id")
+            require(uid.isNotBlank()) { "User ID missing from login response" }
+            sessionState.value = AuthSession(uid = uid, email = user.optString("email"), isEmailVerified = true)
+            uid
+        } catch (error: ChutkiApiException) {
+            if (error.code == "EMAIL_VERIFICATION_REQUIRED") {
+                sessionState.value = AuthSession(
+                    email = email.trim(),
+                    pendingEmailVerification = true
+                )
+            }
+            throw error
         }
-        val uid = user.optString("id")
-        require(uid.isNotBlank()) { "User ID missing from login response" }
-        sessionState.value = AuthSession(uid = uid, email = user.optString("email"), isEmailVerified = true)
-        uid
     }
 
     override suspend fun signInWithGoogleIdToken(idToken: String): Result<AuthSession> = runCatching {
@@ -79,7 +92,24 @@ class CloudflareStoreRepository(context: Context) : StoreDataSource {
     }
 
     override suspend fun sendEmailVerification(): Result<Unit> =
-        Result.failure(UnsupportedOperationException("Email verification route is not configured on the Worker."))
+        Result.failure(UnsupportedOperationException("Use the Store email OTP resend flow."))
+
+    override suspend fun resendStoreVerification(email: String): Result<Boolean> = runCatching {
+        val result = api.resendStoreVerification(email)
+        result.optBoolean("sent", false)
+    }
+
+    override suspend fun verifyStoreEmail(email: String, code: String): Result<AuthSession> = runCatching {
+        val result = api.verifyStoreEmail(email, code)
+        val user = result.optJSONObject("user") ?: error("Invalid Store verification response.")
+        val uid = user.optString("id")
+        require(uid.isNotBlank()) { "Store ID missing from verification response." }
+        AuthSession(
+            uid = uid,
+            email = user.optString("email").ifBlank { email.trim() },
+            isEmailVerified = true
+        ).also { sessionState.value = it }
+    }
 
     override suspend fun reloadEmailVerification(): Result<AuthSession> =
         runCatching {
