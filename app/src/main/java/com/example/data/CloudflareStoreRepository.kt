@@ -45,6 +45,15 @@ class CloudflareStoreRepository(context: Context) : StoreDataSource {
                         if (error is ChutkiApiException && error.httpStatus == 401) {
                             api.signOut()
                             sessionState.value = AuthSession()
+                        } else if (error is ChutkiApiException &&
+                            error.httpStatus == 403 &&
+                            error.code == "EMAIL_VERIFICATION_REQUIRED") {
+                            val email = sessionState.value.email.ifBlank { api.signedInEmail }
+                            api.signOut()
+                            sessionState.value = AuthSession(
+                                email = email,
+                                pendingEmailVerification = true
+                            )
                         }
                     }
                 }
