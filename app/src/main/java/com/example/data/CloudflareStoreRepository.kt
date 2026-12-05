@@ -342,21 +342,35 @@ class CloudflareStoreRepository(context: Context) : StoreDataSource {
         val payload = JSONObject()
             .put("name", current.optString("name"))
             .put("address", current.optString("address"))
-            .put("latitude", current.optDouble("latitude", 26.4524))
-            .put("longitude", current.optDouble("longitude", 89.9723))
             .put("phone", current.optString("phone"))
             .put("cuisine", current.optString("cuisine"))
             .put("upi_id", current.optString("upi_id"))
             .put("hours", current.optString("hours"))
             .put("image_url", current.optString("image_url"))
             .put("location_link", current.optString("location_link"))
+        val requestedLat = (updates["lat"] ?: updates["latitude"]) as? Number
+        val requestedLng = (updates["lng"] ?: updates["longitude"]) as? Number
+        val currentLat = current.optDouble("latitude", Double.NaN)
+        val currentLng = current.optDouble("longitude", Double.NaN)
+        val resolvedLat = requestedLat?.toDouble() ?: currentLat
+        val resolvedLng = requestedLng?.toDouble() ?: currentLng
+        if (resolvedLat.isFinite() && resolvedLng.isFinite()) {
+            require(resolvedLat in -90.0..90.0 && resolvedLng in -180.0..180.0) {
+                "Store latitude/longitude are invalid."
+            }
+            payload.put("latitude", resolvedLat)
+            payload.put("longitude", resolvedLng)
+        } else if (requestedLat != null || requestedLng != null) {
+            throw IllegalArgumentException("Set both valid store coordinates together.")
+        }
         updates.forEach { (key, value) ->
             val wireKey = when (key) {
                 "upiId" -> "upi_id"; "imageUrl" -> "image_url"; "locationLink" -> "location_link"
-                "lat" -> "latitude"; "lng" -> "longitude"; "isOpen" -> "is_open"
+                "lat", "latitude", "lng", "longitude" -> null
+                "isOpen" -> "is_open"
                 else -> key
             }
-            payload.put(wireKey, value)
+            if (wireKey != null) payload.put(wireKey, value)
         }
         api.updateStoreProfile(payload)
     }
