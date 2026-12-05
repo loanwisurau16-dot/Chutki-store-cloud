@@ -29,6 +29,7 @@ import com.example.ui.StoreViewModel
 import com.example.ui.components.PartnerToastBanner
 import com.example.ui.screens.AuthScreen
 import com.example.ui.screens.PartnerConsoleScaffold
+import com.example.ui.screens.StoreApprovalPendingScreen
 import com.example.ui.theme.GossaigaonStoreTheme
 import com.example.util.OrderAlertManager
 import com.example.util.StoreUtils
