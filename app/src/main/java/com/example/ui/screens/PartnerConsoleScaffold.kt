@@ -83,6 +83,7 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 import com.example.model.PartnerTab
 import com.example.model.StoreOrder
+import com.example.model.StoreProfile
 import com.example.model.ToastKind
 import com.example.ui.StorePickupCodeNotice
 import com.example.ui.StoreUiState
@@ -895,6 +896,78 @@ private fun PartnerTopBarAndAlerts(
             }
 
             HorizontalDivider(color = BorderSlate)
+        }
+    }
+}
+
+
+@Composable
+fun StoreApprovalPendingScreen(
+    profile: StoreProfile,
+    onLogout: () -> Unit
+) {
+    val suspended = profile.suspended
+    Surface(
+        modifier = Modifier.fillMaxSize(),
+        color = BgDark
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .padding(24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            Surface(
+                color = if (suspended) DangerSoft else WarningSoft,
+                shape = CircleShape,
+                modifier = Modifier.size(76.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = if (suspended) Icons.Default.Shield else Icons.Default.Storefront,
+                        contentDescription = null,
+                        tint = if (suspended) DangerRed else SunnyAmberInk,
+                        modifier = Modifier.size(36.dp)
+                    )
+                }
+            }
+            Text(
+                text = if (suspended) "Store Account Suspended" else "Store Approval Pending",
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.ExtraBold,
+                color = TextMain
+            )
+            Text(
+                text = profile.name.ifBlank { "Your Store" },
+                style = MaterialTheme.typography.titleMedium,
+                color = TextMuted,
+                fontWeight = FontWeight.Bold
+            )
+            Text(
+                text = if (suspended)
+                    "Admin ne is Store ko temporarily suspend kiya hai. Orders, products aur payouts access nahi honge. Admin se contact karein."
+                else
+                    "Email verification complete hai, lekin Store profile ko Admin approval abhi nahi mila. Approval milne tak Orders, Products aur Store operations locked rahenge.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = TextMuted
+            )
+            if (profile.adminNote.isNotBlank()) {
+                Surface(
+                    color = BgSurface,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.padding(14.dp)) {
+                        Text("Admin note", color = TextMain, fontWeight = FontWeight.Bold)
+                        Text(profile.adminNote, color = TextMuted)
+                    }
+                }
+            }
+            TextButton(onClick = onLogout, modifier = Modifier.testTag("pending_store_logout")) {
+                Text("Log Out", color = EmeraldPrimary, fontWeight = FontWeight.Bold)
+            }
         }
     }
 }
