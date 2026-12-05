@@ -880,7 +880,7 @@ private fun EmailVerificationGateCard(
     email: String,
     isLoading: Boolean,
     resendCooldownSeconds: Int,
-    onCheckVerified: () -> Unit,
+    onCheckVerified: (code: String) -> Unit,
     onResendEmail: () -> Unit,
     onSignOut: () -> Unit
 ) {
