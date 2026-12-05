@@ -146,8 +146,8 @@ class MainActivity : ComponentActivity() {
                             onResendVerification = {
                                 storeViewModel.resendVerificationEmail()
                             },
-                            onCheckEmailVerified = {
-                                storeViewModel.checkEmailVerification()
+                            onCheckEmailVerified = { code ->
+                                storeViewModel.checkEmailVerification(code)
                             },
                             onSignOutVerification = {
                                 storeViewModel.logout()
