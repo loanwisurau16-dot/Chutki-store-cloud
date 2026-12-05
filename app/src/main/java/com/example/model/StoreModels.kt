@@ -298,7 +298,12 @@ data class AuthSession(
     val email: String = "",
     val isEmailVerified: Boolean = false,
     val isGoogleProvider: Boolean = false,
-    val pendingEmailVerification: Boolean = false
+    val pendingEmailVerification: Boolean = false,
+    val pendingStoreApproval: Boolean = false,
+    val storeName: String = "",
+    val storeStatus: String = "pending",
+    val storeAdminNote: String = "",
+    val storeSuspended: Boolean = false
 ) {
     val requiresEmailVerification: Boolean
         get() = pendingEmailVerification || (!uid.isNullOrBlank() && !isGoogleProvider && !isEmailVerified)
