@@ -37,6 +37,9 @@ class ChutkiApiClient(context: Context) {
     val accessToken: String?
         get() = preferences.getString(KEY_TOKEN, null)
 
+    val signedInEmail: String
+        get() = preferences.getString(KEY_EMAIL, null).orEmpty()
+
     suspend fun login(email: String, password: String): JSONObject = withContext(Dispatchers.IO) {
         val result = request(
             method = "POST",
