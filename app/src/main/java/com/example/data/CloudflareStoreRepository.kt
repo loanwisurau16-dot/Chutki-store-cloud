@@ -164,6 +164,7 @@ class CloudflareStoreRepository(context: Context) : StoreDataSource {
                     hours = store.optString("hours", "7:00 AM - 9:00 PM"),
                     imageUrl = store.optString("image_url"),
                     approved = store.optInt("approved") == 1,
+                    status = store.optString("status", "pending"),
                     suspended = store.optInt("suspended") == 1,
                     adminNote = store.optString("admin_note"),
                     lat = store.optDouble("latitude", 26.4524),
