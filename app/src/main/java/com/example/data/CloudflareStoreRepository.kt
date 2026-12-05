@@ -20,6 +20,26 @@ class CloudflareStoreRepository(context: Context) : StoreDataSource {
     private val api = ChutkiApiClient(context)
     private val sessionState = MutableStateFlow(AuthSession())
 
+    private suspend fun loadVerifiedStoreSession(uid: String, email: String): AuthSession {
+        val store = runCatching {
+            api.getStoreProfile().optJSONObject("store")
+        }.getOrNull()
+        val status = store?.optString("status", "pending") ?: "pending"
+        val approved = store?.optInt("approved") == 1 &&
+            status.equals("active", ignoreCase = true) &&
+            store.optInt("suspended") != 1
+        return AuthSession(
+            uid = uid,
+            email = email,
+            isEmailVerified = true,
+            pendingStoreApproval = !approved,
+            storeName = store?.optString("name").orEmpty(),
+            storeStatus = status,
+            storeAdminNote = store?.optString("admin_note").orEmpty(),
+            storeSuspended = store?.optInt("suspended") == 1
+        )
+    }
+
     // Push login/logout changes immediately; restore persisted sessions in the background.
     override val authSessionFlow: Flow<AuthSession> = channelFlow {
         launch { sessionState.collect { send(it) } }
@@ -33,11 +53,17 @@ class CloudflareStoreRepository(context: Context) : StoreDataSource {
                 } else {
                     val sessionResult = runCatching {
                         val user = api.getCurrentUser().optJSONObject("user") ?: JSONObject()
-                        AuthSession(
-                            uid = user.optString("id").takeIf { it.isNotBlank() },
-                            email = user.optString("email"),
-                            isEmailVerified = true
-                        )
+                        val uid = user.optString("id")
+                        val email = user.optString("email")
+                        if (user.optString("role").equals("store", ignoreCase = true)) {
+                            loadVerifiedStoreSession(uid, email)
+                        } else {
+                            AuthSession(
+                                uid = uid.takeIf { it.isNotBlank() },
+                                email = email,
+                                isEmailVerified = true
+                            )
+                        }
                     }
                     sessionResult.onSuccess { sessionState.value = it }
                     sessionResult.onFailure { error ->
@@ -74,7 +100,7 @@ class CloudflareStoreRepository(context: Context) : StoreDataSource {
             }
             val uid = user.optString("id")
             require(uid.isNotBlank()) { "User ID missing from login response" }
-            sessionState.value = AuthSession(uid = uid, email = user.optString("email"), isEmailVerified = true)
+            sessionState.value = loadVerifiedStoreSession(uid, user.optString("email"))
             uid
         } catch (error: ChutkiApiException) {
             if (error.code == "EMAIL_VERIFICATION_REQUIRED") {
@@ -96,7 +122,7 @@ class CloudflareStoreRepository(context: Context) : StoreDataSource {
         }
         val uid = user.optString("id")
         require(uid.isNotBlank()) { "User ID missing from Google login response" }
-        AuthSession(uid = uid, email = user.optString("email"), isEmailVerified = true)
+        loadVerifiedStoreSession(uid, user.optString("email"))
             .also { sessionState.value = it }
     }
 
@@ -113,17 +139,21 @@ class CloudflareStoreRepository(context: Context) : StoreDataSource {
         val user = result.optJSONObject("user") ?: error("Invalid Store verification response.")
         val uid = user.optString("id")
         require(uid.isNotBlank()) { "Store ID missing from verification response." }
-        AuthSession(
-            uid = uid,
-            email = user.optString("email").ifBlank { email.trim() },
-            isEmailVerified = true
-        ).also { sessionState.value = it }
+        loadVerifiedStoreSession(uid, user.optString("email").ifBlank { email.trim() })
+            .also { sessionState.value = it }
     }
 
     override suspend fun reloadEmailVerification(): Result<AuthSession> =
         runCatching {
             val user = api.getCurrentUser().optJSONObject("user") ?: JSONObject()
-            AuthSession(user.optString("id"), user.optString("email"), true).also { sessionState.value = it }
+            val uid = user.optString("id")
+            val email = user.optString("email")
+            val session = if (user.optString("role").equals("store", ignoreCase = true)) {
+                loadVerifiedStoreSession(uid, email)
+            } else {
+                AuthSession(uid, email, true)
+            }
+            session.also { sessionState.value = it }
         }
 
     override suspend fun sendPasswordResetEmail(email: String): Result<Unit> =
