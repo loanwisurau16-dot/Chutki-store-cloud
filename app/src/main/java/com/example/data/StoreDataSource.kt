@@ -28,6 +28,10 @@ interface StoreDataSource {
     suspend fun signInWithGoogleIdToken(idToken: String): Result<AuthSession> =
         Result.failure(UnsupportedOperationException("Google Sign-In is unavailable"))
     suspend fun sendEmailVerification(): Result<Unit> = Result.success(Unit)
+    suspend fun resendStoreVerification(email: String): Result<Boolean> =
+        Result.failure(UnsupportedOperationException("Store verification resend is unavailable"))
+    suspend fun verifyStoreEmail(email: String, code: String): Result<AuthSession> =
+        Result.failure(UnsupportedOperationException("Store email verification is unavailable"))
     suspend fun reloadEmailVerification(): Result<AuthSession> =
         Result.failure(UnsupportedOperationException("Email verification refresh is unavailable"))
     suspend fun sendPasswordResetEmail(email: String): Result<Unit> = Result.success(Unit)
