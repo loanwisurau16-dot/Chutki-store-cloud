@@ -296,10 +296,11 @@ data class AuthSession(
     val uid: String? = null,
     val email: String = "",
     val isEmailVerified: Boolean = false,
-    val isGoogleProvider: Boolean = false
+    val isGoogleProvider: Boolean = false,
+    val pendingEmailVerification: Boolean = false
 ) {
     val requiresEmailVerification: Boolean
-        get() = !uid.isNullOrBlank() && !isGoogleProvider && !isEmailVerified
+        get() = pendingEmailVerification || (!uid.isNullOrBlank() && !isGoogleProvider && !isEmailVerified)
 
     val isFullyAuthenticated: Boolean
         get() = !uid.isNullOrBlank() && (isGoogleProvider || isEmailVerified)
