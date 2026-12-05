@@ -76,7 +76,9 @@ class MainActivity : ComponentActivity() {
                 }
 
                 LaunchedEffect(uiState.isAuthenticated, uiState.uid) {
-                    if (uiState.isAuthenticated && uiState.uid.isNotBlank()) {
+                    if (uiState.isAuthenticated && uiState.uid.isNotBlank() &&
+                        uiState.storeProfile.approved && uiState.storeProfile.status == "active" &&
+                        !uiState.storeProfile.suspended) {
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                             val granted = ContextCompat.checkSelfPermission(
                                 context,
@@ -102,13 +104,16 @@ class MainActivity : ComponentActivity() {
                 }
 
                 LaunchedEffect(uiState.isAuthenticated, uiState.activeOrders) {
-                    if (uiState.isAuthenticated) {
+                    if (uiState.isAuthenticated && uiState.storeProfile.approved &&
+                        uiState.storeProfile.status == "active" && !uiState.storeProfile.suspended) {
                         OrderAlertManager.syncActiveOrderNotifications(context, uiState.activeOrders)
                     }
                 }
 
                 LaunchedEffect(uiState.isAuthenticated, uiState.soundEnabled, uiState.ringingOrderCount) {
-                    if (uiState.isAuthenticated && uiState.soundEnabled && uiState.ringingOrderCount > 0) {
+                    if (uiState.isAuthenticated && uiState.storeProfile.approved &&
+                        uiState.storeProfile.status == "active" && !uiState.storeProfile.suspended &&
+                        uiState.soundEnabled && uiState.ringingOrderCount > 0) {
                         OrderAlertManager.startLoudRinging(context)
                     } else {
                         OrderAlertManager.stopLoudRinging(context)
@@ -153,6 +158,13 @@ class MainActivity : ComponentActivity() {
                                 storeViewModel.logout()
                             },
                             onToast = { msg, kind -> storeViewModel.showToast(msg, kind) }
+                        )
+                    } else if (!uiState.storeProfile.approved ||
+                        uiState.storeProfile.status != "active" ||
+                        uiState.storeProfile.suspended) {
+                        StoreApprovalPendingScreen(
+                            profile = uiState.storeProfile,
+                            onLogout = { storeViewModel.logout() }
                         )
                     } else {
                         PartnerConsoleScaffold(
