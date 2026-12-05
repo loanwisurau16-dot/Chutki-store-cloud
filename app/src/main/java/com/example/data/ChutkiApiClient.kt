@@ -89,6 +89,33 @@ class ChutkiApiClient(context: Context) {
 
     suspend fun getCurrentUser(): JSONObject = get("/api/auth/me")
 
+    suspend fun resendStoreVerification(email: String): JSONObject =
+        postPublic("/api/auth/store/resend-verification", JSONObject().put("email", email.trim()))
+
+    suspend fun verifyStoreEmail(email: String, code: String): JSONObject = withContext(Dispatchers.IO) {
+        val result = request(
+            method = "POST",
+            path = "/api/auth/store/verify-email",
+            body = JSONObject().put("email", email.trim()).put("code", code.trim()),
+            authenticated = false
+        )
+        val user = result.optJSONObject("user")
+            ?: throw ChutkiApiException("Email verification response did not include a Store account.")
+        if (!user.optString("role").equals("store", ignoreCase = true)) {
+            throw ChutkiApiException("This verification response is not for a Store account.")
+        }
+        val token = result.optString("token")
+        if (token.isBlank()) throw ChutkiApiException("Email verification response did not include a session token.")
+        preferences.edit()
+            .putString(KEY_TOKEN, token)
+            .putString(KEY_USER_ID, user.optString("id"))
+            .putString(KEY_EMAIL, user.optString("email"))
+            .putString(KEY_NAME, user.optString("name"))
+            .apply()
+        invalidateEarningsCache()
+        result
+    }
+
     suspend fun requestPasswordReset(email: String): JSONObject =
         postPublic("/api/auth/forgot-password", JSONObject().put("email", email.trim()))
 
@@ -275,7 +302,8 @@ class ChutkiApiClient(context: Context) {
             if (status !in 200..299 || json.optBoolean("success", true).not()) {
                 throw ChutkiApiException(
                     json.optString("message").ifBlank { "Request failed ($status)." },
-                    status
+                    status,
+                    json.optString("code").takeIf { it.isNotBlank() }
                 )
             }
             return json
@@ -302,5 +330,6 @@ class ChutkiApiClient(context: Context) {
 
 class ChutkiApiException(
     message: String,
-    val httpStatus: Int = 0
+    val httpStatus: Int = 0,
+    val code: String? = null
 ) : Exception(message)
