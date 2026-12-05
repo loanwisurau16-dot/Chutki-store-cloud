@@ -744,6 +744,9 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithTag("verification_email_text")
             .assertTextContains("kirana.owner@gossaigaonbazar.com")
 
+        composeTestRule.onNodeWithTag("store_email_verification_code")
+            .performScrollTo()
+            .performTextInput("123456")
         composeTestRule.onNodeWithTag("check_email_verified_button")
             .performScrollTo()
             .performClick()
