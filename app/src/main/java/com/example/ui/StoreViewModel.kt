@@ -757,14 +757,21 @@ class StoreViewModel(
                     failedLoginAttempts = 0
                     _authLockoutSeconds.value = 0
                 }
-                .onFailure {
-                    failedLoginAttempts++
-                    if (failedLoginAttempts >= 5) {
+                .onFailure { error ->
+                    if (error is com.example.data.ChutkiApiException &&
+                        error.code == "EMAIL_VERIFICATION_REQUIRED") {
                         failedLoginAttempts = 0
-                        startAuthLockout(30)
-                        _authError.value = "Too many failed attempts. Login locked for 30s."
+                        _authLockoutSeconds.value = 0
+                        _authError.value = error.localizedMessage ?: "Verify your Store email to continue."
                     } else {
-                        _authError.value = it.localizedMessage ?: "Login failed"
+                        failedLoginAttempts++
+                        if (failedLoginAttempts >= 5) {
+                            failedLoginAttempts = 0
+                            startAuthLockout(30)
+                            _authError.value = "Too many failed attempts. Login locked for 30s."
+                        } else {
+                            _authError.value = error.localizedMessage ?: "Login failed"
+                        }
                     }
                 }
             _authLoading.value = false
@@ -823,11 +830,62 @@ class StoreViewModel(
     }
 
     fun resendVerificationEmail() {
-        showToast("Email verification is not used for Cloudflare Store accounts. Admin approval controls Store activation.", ToastKind.INFO)
+        val email = uiState.value.verificationEmail.trim()
+        if (!SecurityGuard.isValidEmail(email)) {
+            _authError.value = "Store email address is missing. Sign in again to request a code."
+            return
+        }
+        if (_resendCooldownSeconds.value > 0) return
+        viewModelScope.launch {
+            _authLoading.value = true
+            _authError.value = ""
+            _authSuccessMessage.value = ""
+            repo.resendStoreVerification(email)
+                .onSuccess { sent ->
+                    startResendCooldown(60)
+                    if (sent) {
+                        _authSuccessMessage.value = "A 6-digit verification code was sent to $email. Check Inbox and Spam."
+                        showToast("Store verification code sent.", ToastKind.SUCCESS)
+                    } else {
+                        _authSuccessMessage.value = "A code was recently requested. Check Inbox and Spam, then try again when the timer ends."
+                        showToast("Please wait before requesting another code.", ToastKind.WARNING)
+                    }
+                }
+                .onFailure { error ->
+                    _authError.value = error.localizedMessage ?: "Could not resend Store verification code."
+                }
+            _authLoading.value = false
+        }
     }
 
-    fun checkEmailVerification() {
-        showToast("Store account activation is controlled by Admin approval, not email verification.", ToastKind.INFO)
+    fun checkEmailVerification(code: String) {
+        val email = uiState.value.verificationEmail.trim()
+        val cleanCode = code.trim()
+        if (!SecurityGuard.isValidEmail(email)) {
+            _authError.value = "Store email address is missing. Sign in again."
+            return
+        }
+        if (!Regex("^\\d{6}$").matches(cleanCode)) {
+            _authError.value = "Enter the 6-digit code sent to your Store email."
+            return
+        }
+        viewModelScope.launch {
+            _authLoading.value = true
+            _authError.value = ""
+            _authSuccessMessage.value = ""
+            repo.verifyStoreEmail(email, cleanCode)
+                .onSuccess {
+                    failedLoginAttempts = 0
+                    _authLockoutSeconds.value = 0
+                    _resendCooldownSeconds.value = 0
+                    _authSuccessMessage.value = "Email verified. Store account sign-in completed."
+                    showToast("Store email verified successfully.", ToastKind.SUCCESS)
+                }
+                .onFailure { error ->
+                    _authError.value = error.localizedMessage ?: "Verification code is invalid or expired."
+                }
+            _authLoading.value = false
+        }
     }
 
     private fun startAuthLockout(seconds: Int) {
