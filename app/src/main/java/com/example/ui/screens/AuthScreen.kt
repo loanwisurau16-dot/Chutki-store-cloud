@@ -134,7 +134,7 @@ fun AuthScreen(
     onGoogleSignInError: (String) -> Unit = {},
     onSendPasswordReset: (email: String, onDone: () -> Unit) -> Unit = { _, _ -> },
     onResendVerification: () -> Unit = {},
-    onCheckEmailVerified: () -> Unit = {},
+    onCheckEmailVerified: (code: String) -> Unit = {},
     onSignOutVerification: () -> Unit = {},
     onToast: (String, ToastKind) -> Unit
 ) {
@@ -921,7 +921,7 @@ private fun EmailVerificationGateCard(
             )
 
             Text(
-                text = "Your Store account is authenticated by Cloudflare. If approval is pending, contact Admin.",
+                text = "Enter the 6-digit code sent to your registered Store email. Email verification is separate from Admin's Store approval.",
                 style = MaterialTheme.typography.bodySmall,
                 color = TextMuted,
                 textAlign = TextAlign.Center
@@ -945,18 +945,21 @@ private fun EmailVerificationGateCard(
                 )
             }
 
-            Text(
-                text = "Email verification is not required for Cloudflare Store sessions. Sign in with your approved Store account.",
-                style = MaterialTheme.typography.labelMedium,
-                color = TextMuted,
-                textAlign = TextAlign.Center
+            var verificationCode by remember(email) { mutableStateOf("") }
+            OutlinedTextField(
+                value = verificationCode,
+                onValueChange = { verificationCode = it.filter(Char::isDigit).take(6) },
+                label = { Text("6-digit verification code") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("store_email_verification_code")
             )
 
-            Spacer(Modifier.height(2.dp))
-
             Button(
-                onClick = onCheckVerified,
-                enabled = !isLoading,
+                onClick = { onCheckVerified(verificationCode) },
+                enabled = !isLoading && verificationCode.length == 6,
                 shape = RoundedCornerShape(12.dp),
                 modifier = Modifier
                     .fillMaxWidth()
@@ -972,7 +975,7 @@ private fun EmailVerificationGateCard(
                 } else {
                     Icon(Icons.Default.MarkEmailRead, contentDescription = null)
                     Spacer(Modifier.width(8.dp))
-                    Text("I've Verified — Continue", fontWeight = FontWeight.ExtraBold)
+                    Text("Verify Email", fontWeight = FontWeight.ExtraBold)
                 }
             }
 
@@ -995,9 +998,9 @@ private fun EmailVerificationGateCard(
                 Spacer(Modifier.width(8.dp))
                 Text(
                     text = if (resendCooldownSeconds > 0) {
-                        "Resend Link in ${resendCooldownSeconds}s"
+                        "Resend Code in ${resendCooldownSeconds}s"
                     } else {
-                        "Resend Verification Email"
+                        "Resend Verification Code"
                     },
                     color = if (resendCooldownSeconds == 0) EmeraldPrimary else TextMuted,
                     fontWeight = FontWeight.Bold
