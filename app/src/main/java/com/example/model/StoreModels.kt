@@ -11,6 +11,7 @@ data class StoreProfile(
     val hours: String = "7:00 AM - 9:00 PM",
     val imageUrl: String = "",
     val approved: Boolean = false,
+    val status: String = "pending",
     val suspended: Boolean = false,
     val adminNote: String = "",
     val lat: Double = 26.4524,
