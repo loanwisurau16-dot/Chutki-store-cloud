@@ -291,8 +291,16 @@ class StoreViewModel(
         val err = controls.err
 
         if (bundle == null || !authSession.isFullyAuthenticated) {
+            val storePendingApproval = authSession.isFullyAuthenticated && authSession.pendingStoreApproval
             StoreUiState(
-                isAuthenticated = false,
+                isAuthenticated = storePendingApproval,
+                storeProfile = if (storePendingApproval) StoreProfile(
+                    name = authSession.storeName,
+                    approved = false,
+                    status = authSession.storeStatus,
+                    suspended = authSession.storeSuspended,
+                    adminNote = authSession.storeAdminNote
+                ) else StoreProfile(),
                 authLoading = loading,
                 authError = err,
                 authSuccessMessage = controls.successMsg,
