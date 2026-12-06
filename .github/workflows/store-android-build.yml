@@ -25,6 +25,16 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '9.3.1'
+      - name: Restore persistent Store signing key
+        uses: actions/cache@v4
+        with:
+          path: debug.keystore
+          key: chutki-store-debug-signing-v1
+      - name: Create Store signing key only on first build
+        run: |
+          if [ ! -f debug.keystore ]; then
+            keytool -genkeypair -v -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Chutki Store Debug,O=Chutki,C=IN"
+          fi
       - name: Verify Store session revocation is non-blocking
         shell: bash
         run: |
@@ -136,16 +146,7 @@ jobs:
           }
           console.log('Store GPS no-fake-coordinate guard and discount API mapping: PASS');
           NODE
-      - name: Restore persistent Store signing key
-        uses: actions/cache@v4
-        with:
-          path: debug.keystore
-          key: chutki-store-debug-signing-v1
-      - name: Create Store signing key only on first build
-        run: |
-          if [ ! -f debug.keystore ]; then
-            keytool -genkeypair -v -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Chutki Store Debug,O=Chutki,C=IN"
-          fi
+
       - name: Print Google Sign-In Android SHA-1 for this debug APK
         shell: bash
         run: |
