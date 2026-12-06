@@ -66,6 +66,15 @@ class ExampleUnitTest {
     }
 
     @Test
+    fun pickupCode_prefersValidActiveSessionCodeAndNeverCreatesFallback() {
+        assertEquals("8765", StoreUtils.getSessionOrServerPickupCode("8765", "4321", "order-1"))
+        assertEquals("4321", StoreUtils.getSessionOrServerPickupCode("bad", "4321", "order-1"))
+        assertEquals("4321", StoreUtils.getSessionOrServerPickupCode(null, "4321", "order-1"))
+        assertEquals("", StoreUtils.getSessionOrServerPickupCode("12345", null, "order-1"))
+        assertEquals("", StoreUtils.getSessionOrServerPickupCode(null, null, "order-1"))
+    }
+
+    @Test
     fun imageUrlCleanup_resolvesD1ProductImageKeysThroughSharedWorker() {
         val key = "products/store-123/550e8400-e29b-41d4-a716-446655440000.jpg"
         assertEquals(
