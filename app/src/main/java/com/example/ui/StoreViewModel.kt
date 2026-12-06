@@ -50,7 +50,8 @@ import kotlin.math.roundToInt
 
 data class StorePickupCodeNotice(
     val orderId: String,
-    val code: String
+    val code: String,
+    val dialogDismissed: Boolean = false
 )
 
 private data class InventoryOptimisticPatch(
@@ -1061,7 +1062,11 @@ class StoreViewModel(
     }
 
     fun dismissPickupCodeNotice(orderId: String) {
-        _pickupCodeNotices.value = _pickupCodeNotices.value.filterNot { it.orderId == orderId }
+        // Close only the one-time dialog. Keep the code in memory so the order card
+        // can continue showing it during this authenticated app session.
+        _pickupCodeNotices.value = _pickupCodeNotices.value.map { notice ->
+            if (notice.orderId == orderId) notice.copy(dialogDismissed = true) else notice
+        }
     }
 
     fun rejectOrder(orderId: String, reason: String) {
