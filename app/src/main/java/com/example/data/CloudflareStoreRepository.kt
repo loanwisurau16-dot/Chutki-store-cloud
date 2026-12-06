@@ -457,8 +457,13 @@ class CloudflareStoreRepository(context: Context) : StoreDataSource {
     override suspend fun updateOrderStatus(orderId: String, newStatus: String, pickupOtpIfNeeded: String?): Result<String?> = runCatching {
         when (newStatus.lowercase()) {
             "confirmed", "preparing" -> {
-                api.updateOrderStatus(orderId, newStatus.lowercase())
-                null
+                val result = api.updateOrderStatus(orderId, newStatus.lowercase())
+                if (newStatus.equals("confirmed", ignoreCase = true)) {
+                    result.optString("pickup_code").takeIf { it.matches(Regex("^\\d{4}$")) }
+                        ?: error("Worker did not return the Store acceptance pickup code")
+                } else {
+                    null
+                }
             }
             "ready_for_pickup", "ready for pickup" -> {
                 val result = api.markOrderReady(orderId)
