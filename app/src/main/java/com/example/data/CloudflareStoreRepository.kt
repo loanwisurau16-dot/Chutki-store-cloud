@@ -197,9 +197,11 @@ class CloudflareStoreRepository(context: Context) : StoreDataSource {
                     status = store.optString("status", "pending"),
                     suspended = store.optInt("suspended") == 1,
                     adminNote = store.optString("admin_note"),
-                    lat = store.optDouble("latitude", 26.4524),
-                    lng = store.optDouble("longitude", 89.9723),
-                    locationLink = store.optString("location_link")
+                    lat = store.optDouble("latitude", Double.NaN).takeIf { store.has("latitude") && !store.isNull("latitude") } ?: Double.NaN,
+                    lng = store.optDouble("longitude", Double.NaN).takeIf { store.has("longitude") && !store.isNull("longitude") } ?: Double.NaN,
+                    locationLink = store.optString("location_link"),
+                    storeDiscountPercent = store.optInt("store_discount_percent", 0),
+                    storeDiscountMinOrder = store.optDouble("store_discount_min_order", 0.0)
                 )
             )
             delay(PROFILE_POLL_MS)
@@ -436,6 +438,7 @@ class CloudflareStoreRepository(context: Context) : StoreDataSource {
         updates.forEach { (key, value) ->
             val wireKey = when (key) {
                 "upiId" -> "upi_id"; "imageUrl" -> "image_url"; "locationLink" -> "location_link"
+                "storeDiscountPercent" -> "store_discount_percent"; "storeDiscountMinOrder" -> "store_discount_min_order"
                 "lat", "latitude", "lng", "longitude" -> null
                 "isOpen" -> "is_open"
                 else -> key
