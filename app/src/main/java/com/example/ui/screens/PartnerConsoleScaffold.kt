@@ -322,6 +322,7 @@ fun PartnerConsoleScaffold(
                             deliveryRiders = state.deliveryRiders,
                             customers = state.customers,
                             orderRiskAssessments = state.orderRiskAssessments,
+                            pickupCodesByOrder = state.pickupCodeNotices.associate { it.orderId to it.code },
                             onUpdateStatus = { order: StoreOrder, status: String ->
                                 viewModel.setOrderStatus(order, status)
                             },
@@ -461,7 +462,7 @@ fun PartnerConsoleScaffold(
                 }
             }
         }
-        state.pickupCodeNotices.firstOrNull()?.let { notice ->
+        state.pickupCodeNotices.firstOrNull { !it.dialogDismissed }?.let { notice ->
             StorePickupCodeDialog(
                 notice = notice,
                 onDismiss = { viewModel.dismissPickupCodeNotice(notice.orderId) }
