@@ -130,8 +130,8 @@ fun ProfileTabScreen(
     var address by remember(storeProfile.address) { mutableStateOf(storeProfile.address) }
     var hours by remember(storeProfile.hours) { mutableStateOf(storeProfile.hours) }
     var imageUrl by remember(storeProfile.imageUrl) { mutableStateOf(storeProfile.imageUrl) }
-    var latText by remember(storeProfile.lat) { mutableStateOf(storeProfile.lat.toString()) }
-    var lngText by remember(storeProfile.lng) { mutableStateOf(storeProfile.lng.toString()) }
+    var latText by remember(storeProfile.lat) { mutableStateOf(storeProfile.lat.takeIf { it.isFinite() }?.toString().orEmpty()) }
+    var lngText by remember(storeProfile.lng) { mutableStateOf(storeProfile.lng.takeIf { it.isFinite() }?.toString().orEmpty()) }
     var gpsStatus by remember { mutableStateOf("") }
     var showFeedbackDialog by remember { mutableStateOf(false) }
 
