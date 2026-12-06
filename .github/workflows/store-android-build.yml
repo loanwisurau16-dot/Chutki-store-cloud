@@ -76,13 +76,21 @@ jobs:
           const fs = require('fs');
           const helper = fs.readFileSync('app/src/main/java/com/example/util/StoreUtils.kt', 'utf8');
           const screen = fs.readFileSync('app/src/main/java/com/example/ui/screens/OrdersTabScreen.kt', 'utf8');
+          const viewModel = fs.readFileSync('app/src/main/java/com/example/ui/StoreViewModel.kt', 'utf8');
+          const scaffold = fs.readFileSync('app/src/main/java/com/example/ui/screens/PartnerConsoleScaffold.kt', 'utf8');
           if (!helper.includes('val code = pickupOtp?.trim().orEmpty()')) throw new Error('Pickup helper must only use a real server-issued code');
+          if (!helper.includes('getSessionOrServerPickupCode')) throw new Error('Store order cards must read the active-session one-time code');
           if (helper.includes('for (ch in orderId)') || helper.includes('Math.abs(hash)')) throw new Error('Deterministic order-ID pickup code fallback is forbidden');
           for (const token of ['onReissuePickupCode', 'reissue_pickup_code_button', 'Reissue Store pickup code?', 'previous code will stop working']) {
             if (!screen.includes(token)) throw new Error('Missing Store pickup recovery UX: '+token);
           }
+          for (const token of ['pickupCodesByOrder', 'getSessionOrServerPickupCode', 'Generated when you tap Mark Packed & Ready', 'onCopyPickupCode']) {
+            if (!screen.includes(token)) throw new Error('Missing Store handover code display UX: '+token);
+          }
+          if (!viewModel.includes('notice.copy(dialogDismissed = true)')) throw new Error('Closing the code dialog must retain the one-time code in session memory');
+          if (!scaffold.includes('associate { it.orderId to it.code }') || !scaffold.includes('firstOrNull { !it.dialogDismissed }')) throw new Error('The Orders screen must receive active codes while the dialog only appears once');
           if (!screen.includes('pickupCode.isNotBlank()')) throw new Error('Store must not display an empty/fabricated pickup code');
-          console.log('Store pickup code recovery UI: PASS');
+          console.log('Store pickup code display, one-time dialog and reissue recovery UI: PASS');
           NODE
       - name: Verify Store Google sign-in is connected to the Cloudflare API
         shell: bash
