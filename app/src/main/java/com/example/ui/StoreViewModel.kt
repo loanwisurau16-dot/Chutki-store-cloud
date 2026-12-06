@@ -1046,12 +1046,18 @@ class StoreViewModel(
                     storeName = state.storeProfile.name
                 )
                 repo.syncOrderEarningsLedger(syncedEntry)
-                if (newStatus == "READY_FOR_PICKUP" && !pickupCode.isNullOrBlank()) {
+                if (newStatus.uppercase() in setOf("CONFIRMED", "READY_FOR_PICKUP") && !pickupCode.isNullOrBlank()) {
                     val notice = StorePickupCodeNotice(orderId = order.orderId, code = pickupCode)
                     _pickupCodeNotices.value = (
                         _pickupCodeNotices.value.filterNot { it.orderId == order.orderId } + notice
                     ).takeLast(10)
-                    showToast("Order ready. Copy the pickup code below and share it with the assigned rider.", ToastKind.SUCCESS)
+                    showToast(
+                        if (newStatus.equals("CONFIRMED", ignoreCase = true))
+                            "Order accepted. Pickup code is shown for this order; share it only with its assigned Rider at the Store."
+                        else
+                            "Order ready. The assigned Rider can now reveal this code after arriving at the Store.",
+                        ToastKind.SUCCESS
+                    )
                 } else {
                     showToast("Order status: $newStatus!", ToastKind.INFO)
                 }
