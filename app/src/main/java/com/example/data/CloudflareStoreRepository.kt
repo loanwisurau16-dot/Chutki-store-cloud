@@ -234,6 +234,11 @@ class CloudflareStoreRepository(context: Context) : StoreDataSource {
                         restaurantId = o.optString("store_id"),
                         customerUid = o.optString("customer_id"),
                         deliveryUid = o.optString("rider_id"),
+                        riderName = o.optString("rider_name"),
+                        riderPhone = o.optString("rider_phone"),
+                        riderAccepted = o.optBoolean("rider_accepted", false),
+                        riderAcceptedAt = parseTime(o.optString("rider_accepted_at")),
+                        pickupOtp = o.optString("pickup_code"),
                         status = o.optString("status").uppercase(),
                         paymentMode = o.optString("payment_method").uppercase(),
                         paymentStatus = o.optString("payment_status"),
@@ -452,8 +457,13 @@ class CloudflareStoreRepository(context: Context) : StoreDataSource {
     override suspend fun updateOrderStatus(orderId: String, newStatus: String, pickupOtpIfNeeded: String?): Result<String?> = runCatching {
         when (newStatus.lowercase()) {
             "confirmed", "preparing" -> {
-                api.updateOrderStatus(orderId, newStatus.lowercase())
-                null
+                val result = api.updateOrderStatus(orderId, newStatus.lowercase())
+                if (newStatus.equals("confirmed", ignoreCase = true)) {
+                    result.optString("pickup_code").takeIf { it.matches(Regex("^\\d{4}$")) }
+                        ?: error("Worker did not return the Store acceptance pickup code")
+                } else {
+                    null
+                }
             }
             "ready_for_pickup", "ready for pickup" -> {
                 val result = api.markOrderReady(orderId)
