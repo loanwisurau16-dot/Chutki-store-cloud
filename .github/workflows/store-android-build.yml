@@ -9,6 +9,10 @@ on:
 
 permissions:
   contents: write
+concurrency:
+  group: chutki-store-apk-${{ github.ref }}
+  cancel-in-progress: true
+
 
 jobs:
   build:
