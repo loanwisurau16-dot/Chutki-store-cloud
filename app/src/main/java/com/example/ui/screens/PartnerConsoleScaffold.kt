@@ -489,7 +489,7 @@ private fun StorePickupCodeDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(
-                    text = "Order #${notice.orderId.takeLast(6)} is ready. Share this one-time code with the assigned Rider.",
+                    text = "Order #${notice.orderId.takeLast(6)} was accepted by your Store. Share this code only with the Rider assigned to this order when they arrive at your Store.",
                     color = TextMuted,
                     style = MaterialTheme.typography.bodyMedium
                 )
