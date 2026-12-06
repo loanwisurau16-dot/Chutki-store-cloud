@@ -1047,10 +1047,13 @@ class StoreViewModel(
                 )
                 repo.syncOrderEarningsLedger(syncedEntry)
                 if (newStatus.uppercase() in setOf("CONFIRMED", "READY_FOR_PICKUP") && !pickupCode.isNullOrBlank()) {
-                    val notice = StorePickupCodeNotice(orderId = order.orderId, code = pickupCode)
-                    _pickupCodeNotices.value = (
-                        _pickupCodeNotices.value.filterNot { it.orderId == order.orderId } + notice
-                    ).takeLast(10)
+                    val previousNotice = _pickupCodeNotices.value.firstOrNull { it.orderId == order.orderId }
+                    if (previousNotice?.code != pickupCode) {
+                        val notice = StorePickupCodeNotice(orderId = order.orderId, code = pickupCode)
+                        _pickupCodeNotices.value = (
+                            _pickupCodeNotices.value.filterNot { it.orderId == order.orderId } + notice
+                        ).takeLast(10)
+                    }
                     showToast(
                         if (newStatus.equals("CONFIRMED", ignoreCase = true))
                             "Order accepted. Pickup code is shown for this order; share it only with its assigned Rider at the Store."
