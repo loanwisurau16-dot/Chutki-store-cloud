@@ -144,8 +144,10 @@ jobs:
           path: app/build/reports/tests/testDebugUnitTest/
           if-no-files-found: ignore
       - name: Build debug APK
+        if: always()
         run: gradle --no-daemon :app:assembleDebug
       - name: Upload debug APK
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: Chutki-Store-D1-Debug-APK
