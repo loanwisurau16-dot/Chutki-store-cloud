@@ -1,5 +1,9 @@
 package com.example.ui.screens
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -95,6 +99,7 @@ fun OrdersTabScreen(
     deliveryRiders: Map<String, DeliveryRider>,
     customers: Map<String, CustomerRecord>,
     orderRiskAssessments: Map<String, OrderRiskAssessment> = emptyMap(),
+    pickupCodesByOrder: Map<String, String> = emptyMap(),
     onUpdateStatus: (StoreOrder, String) -> Unit,
     onRejectOrder: (String, String) -> Unit,
     onReportSpam: (StoreOrder, OrderRiskAssessment) -> Unit = { _, _ -> },
@@ -285,7 +290,17 @@ fun OrdersTabScreen(
                     rider = deliveryRiders[order.deliveryUid],
                     isCustomerBanned = customers[order.customerUid]?.blocked == true,
                     riskAssessment = risk,
+                    pickupCodeOverride = pickupCodesByOrder[order.orderId],
                     onPrintKot = { StoreUtils.printKotSlip(context, order) },
+                    onCopyPickupCode = { code ->
+                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                        if (clipboard != null) {
+                            clipboard.setPrimaryClip(ClipData.newPlainText("Store pickup code", code))
+                            Toast.makeText(context, "Pickup code copied", Toast.LENGTH_SHORT).show()
+                        } else {
+                            onToast("Could not access clipboard. Read the code to the Rider.", ToastKind.DANGER)
+                        }
+                    },
                     onOpenMap = { url -> StoreUtils.openExternalUrl(context, url) },
                     onCallCustomer = { phone -> StoreUtils.openDialer(context, phone) },
                     onCallRider = { phone -> StoreUtils.openDialer(context, phone) },
@@ -317,7 +332,9 @@ private fun OrderPackingCard(
     rider: DeliveryRider?,
     isCustomerBanned: Boolean,
     riskAssessment: OrderRiskAssessment,
+    pickupCodeOverride: String?,
     onPrintKot: () -> Unit,
+    onCopyPickupCode: (String) -> Unit,
     onOpenMap: (String) -> Unit,
     onCallCustomer: (String) -> Unit,
     onCallRider: (String) -> Unit,
@@ -333,7 +350,11 @@ private fun OrderPackingCard(
     val isWallet = order.paymentMode == "WALLET"
     val isUpiUnverified = isUpi && order.paymentStatus != "VERIFIED"
     val isUpiVerified = isUpi && order.paymentStatus == "VERIFIED"
-    val pickupCode = StoreUtils.getStorePickupCode(order.pickupOtp, order.orderId)
+    val pickupCode = StoreUtils.getSessionOrServerPickupCode(
+        sessionCode = pickupCodeOverride,
+        pickupOtp = order.pickupOtp,
+        orderId = order.orderId
+    )
 
     val accentColor = when {
         isUpiUnverified -> DangerRed
@@ -591,7 +612,8 @@ private fun OrderPackingCard(
                     }
                 }
 
-                // Handover Code & Payment Summary Row
+                // Handover Code: display the real one-time code while it remains in this app session.
+                // Before Ready-for-Pickup, explain when it will be generated instead of rendering a blank box.
                 Surface(
                     color = InfoSky.copy(alpha = 0.08f),
                     shape = RoundedCornerShape(12.dp),
@@ -604,7 +626,10 @@ private fun OrderPackingCard(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
                             Text(
                                 text = "HANDOVER CODE",
                                 color = InfoSky,
@@ -612,25 +637,57 @@ private fun OrderPackingCard(
                                 fontWeight = FontWeight.ExtraBold
                             )
                             Text(
-                                text = "Verify with rider on pickup",
+                                text = when {
+                                    pickupCode.isNotBlank() -> "Verify with rider on pickup"
+                                    order.status == "READY_FOR_PICKUP" -> "Code unavailable in this session. Reissue below."
+                                    order.status == "PREPARING" || order.status == "PACKING" -> "Generated when you tap Mark Packed & Ready"
+                                    else -> "Generated after packing is complete"
+                                },
                                 color = TextMuted,
                                 style = MaterialTheme.typography.bodySmall
                             )
                         }
-                        Surface(
-                            color = BgSurface,
-                            shape = RoundedCornerShape(8.dp),
-                            border = BorderStroke(1.dp, InfoSky.copy(alpha = 0.35f))
-                        ) {
-                            Text(
-                                text = pickupCode,
-                                fontFamily = JetBrainsMonoFontFamily,
-                                fontSize = 19.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                letterSpacing = 2.sp,
-                                color = InfoSky,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
-                            )
+                        if (pickupCode.isNotBlank()) {
+                            Surface(
+                                color = BgSurface,
+                                shape = RoundedCornerShape(8.dp),
+                                border = BorderStroke(1.dp, InfoSky.copy(alpha = 0.35f))
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    modifier = Modifier.padding(start = 10.dp, end = 4.dp, top = 2.dp, bottom = 2.dp)
+                                ) {
+                                    Text(
+                                        text = pickupCode,
+                                        fontFamily = JetBrainsMonoFontFamily,
+                                        fontSize = 19.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        letterSpacing = 2.sp,
+                                        color = InfoSky
+                                    )
+                                    TextButton(
+                                        onClick = { onCopyPickupCode(pickupCode) },
+                                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp)
+                                    ) {
+                                        Text("Copy", color = InfoSky, fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                            }
+                        } else {
+                            Surface(
+                                color = BgSurface,
+                                shape = RoundedCornerShape(8.dp),
+                                border = BorderStroke(1.dp, InfoSky.copy(alpha = 0.35f))
+                            ) {
+                                Text(
+                                    text = if (order.status == "READY_FOR_PICKUP") "REISSUE" else "AFTER READY",
+                                    color = InfoSky,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 7.dp)
+                                )
+                            }
                         }
                     }
                 }
@@ -970,29 +1027,13 @@ private fun OrderPackingCard(
                         }
 
                         order.status == "READY_FOR_PICKUP" -> {
-                            if (pickupCode.isNotBlank()) {
-                                Surface(
-                                    color = InfoSky.copy(alpha = 0.08f),
-                                    shape = RoundedCornerShape(10.dp),
-                                    border = BorderStroke(1.dp, InfoSky),
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Text(
-                                        text = "Rider Pickup Code: [ $pickupCode ]",
-                                        color = InfoSky,
-                                        style = MaterialTheme.typography.labelLarge,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        textAlign = TextAlign.Center,
-                                        modifier = Modifier.padding(10.dp)
-                                    )
-                                }
-                            } else {
+                            if (pickupCode.isBlank()) {
                                 Column(
                                     modifier = Modifier.fillMaxWidth(),
                                     verticalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
                                     Text(
-                                        text = "Pickup code is shown only when issued. If the dialog was lost or the code was not shared, reissue a new code below.",
+                                        text = "The one-time code is not available in this app session. Generate a new code only if the Rider has not already verified pickup.",
                                         color = TextMuted,
                                         style = MaterialTheme.typography.bodySmall
                                     )
@@ -1005,6 +1046,12 @@ private fun OrderPackingCard(
                                         Text("Reissue Pickup Code", fontWeight = FontWeight.Bold)
                                     }
                                 }
+                            } else {
+                                Text(
+                                    text = "Share the handover code shown above with the assigned Rider before pickup.",
+                                    color = TextMuted,
+                                    style = MaterialTheme.typography.bodySmall
+                                )
                             }
                         }
 
