@@ -287,7 +287,15 @@ fun OrdersTabScreen(
                 OrderPackingCard(
                     order = order,
                     storeProfile = storeProfile,
-                    rider = deliveryRiders[order.deliveryUid],
+                    rider = if (order.riderName.isNotBlank()) {
+                        DeliveryRider(
+                            uid = order.deliveryUid,
+                            name = order.riderName,
+                            phone = order.riderPhone
+                        )
+                    } else {
+                        deliveryRiders[order.deliveryUid]
+                    },
                     isCustomerBanned = customers[order.customerUid]?.blocked == true,
                     riskAssessment = risk,
                     pickupCodeOverride = pickupCodesByOrder[order.orderId],
@@ -638,10 +646,10 @@ private fun OrderPackingCard(
                             )
                             Text(
                                 text = when {
-                                    pickupCode.isNotBlank() -> "Verify with rider on pickup"
-                                    order.status == "READY_FOR_PICKUP" -> "Code unavailable in this session. Reissue below."
-                                    order.status == "PREPARING" || order.status == "PACKING" -> "Generated when you tap Mark Packed & Ready"
-                                    else -> "Generated after packing is complete"
+                                    pickupCode.isNotBlank() -> "Share only with this assigned Rider when they reach your Store"
+                                    order.status == "READY_FOR_PICKUP" -> "Code unavailable. Refresh or reissue before pickup."
+                                    order.status == "CONFIRMED" || order.status == "PREPARING" || order.status == "PACKING" -> "Issued when you accepted this order. Give it only at Store handover."
+                                    else -> "Code is issued when your Store accepts the order"
                                 },
                                 color = TextMuted,
                                 style = MaterialTheme.typography.bodySmall
@@ -905,9 +913,21 @@ private fun OrderPackingCard(
                                         }
                                     }
                                 }
+                                Text(
+                                    text = if (order.riderAccepted)
+                                        "RIDER ACCEPTED • WAITING FOR STORE ARRIVAL"
+                                    else
+                                        "ASSIGNED • WAITING FOR RIDER ACCEPTANCE",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (order.riderAccepted) SuccessTeal else TextMuted,
+                                    fontWeight = FontWeight.Bold
+                                )
                             } else {
                                 Text(
-                                    text = "Awaiting Fleet Auto-Assignment",
+                                    text = if (order.deliveryUid.isNotBlank())
+                                        "Rider assigned • waiting for profile details"
+                                    else
+                                        "Awaiting Fleet Auto-Assignment",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = TextMuted
                                 )
