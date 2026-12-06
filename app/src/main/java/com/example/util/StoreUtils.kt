@@ -73,6 +73,17 @@ object StoreUtils {
         return code.takeIf { Regex("^\\d{4}$").matches(it) }.orEmpty()
     }
 
+    fun getSessionOrServerPickupCode(
+        sessionCode: String?,
+        pickupOtp: String?,
+        orderId: String
+    ): String {
+        // The one-time code is retained only in the active StoreViewModel session.
+        // Prefer it over a legacy/server field, but never accept a non-4-digit value.
+        return getStorePickupCode(sessionCode, orderId)
+            .ifBlank { getStorePickupCode(pickupOtp, orderId) }
+    }
+
     fun cleanAndResolveImageUrl(rawUrl: String?): String {
         var url = (rawUrl ?: "").trim()
         if (url.isEmpty()) return ""
