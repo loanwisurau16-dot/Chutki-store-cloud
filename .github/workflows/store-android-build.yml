@@ -39,6 +39,21 @@ jobs:
           if (!block.includes('/api/auth/logout') || !block.includes('Authorization')) throw new Error('Store sign-out must revoke the captured JWT');
           console.log('Store immediate logout + background JWT revocation: PASS');
           NODE
+      - name: Verify Store silent JWT refresh and safe session retention
+        shell: bash
+        run: |
+          node <<'NODE'
+          const fs = require('fs');
+          const api = fs.readFileSync('app/src/main/java/com/example/data/ChutkiApiClient.kt', 'utf8');
+          const repo = fs.readFileSync('app/src/main/java/com/example/data/CloudflareStoreRepository.kt', 'utf8');
+          for (const token of ['/api/auth/refresh', 'sessionRefreshLock', 'lastTokenRotation', 'allowRefresh = false', 'preferences.edit().putString(KEY_TOKEN, renewed).apply()']) {
+            if (!api.includes(token)) throw new Error('Store silent refresh missing: ' + token);
+          }
+          if (!api.includes('error.httpStatus == 401 || error.httpStatus == 403')) throw new Error('Only definitive refresh rejection may clear Store session');
+          if (!repo.includes('error.httpStatus == 401')) throw new Error('Store auth restore must still treat definitive unauthorized responses as signed out');
+          console.log('Store silent refresh, token persistence, and bounded retry: PASS');
+          NODE
+
       - name: Verify Store pickup-code recovery UI
         shell: bash
         run: |
