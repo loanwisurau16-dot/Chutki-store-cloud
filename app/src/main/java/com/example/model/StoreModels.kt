@@ -14,8 +14,8 @@ data class StoreProfile(
     val status: String = "pending",
     val suspended: Boolean = false,
     val adminNote: String = "",
-    val lat: Double = 26.4524,
-    val lng: Double = 89.9723,
+    val lat: Double = Double.NaN,
+    val lng: Double = Double.NaN,
     val locationLink: String = "",
     val storeDiscountPercent: Int = 0,
     val storeDiscountMinOrder: Double = 0.0
