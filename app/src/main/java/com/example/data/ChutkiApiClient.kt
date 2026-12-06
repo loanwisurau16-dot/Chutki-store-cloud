@@ -19,6 +19,8 @@ import kotlinx.coroutines.sync.withLock
  */
 class ChutkiApiClient(context: Context) {
     private val earningsMutex = Mutex()
+    private val sessionRefreshLock = Any()
+    @Volatile private var lastTokenRotation: Triple<String, String, String>? = null
     @Volatile private var cachedEarningsPayload: JSONObject? = null
     @Volatile private var cachedEarningsAtMs: Long = 0L
 
@@ -62,6 +64,7 @@ class ChutkiApiClient(context: Context) {
             .putString(KEY_EMAIL, user.optString("email"))
             .putString(KEY_NAME, user.optString("name"))
             .apply()
+        lastTokenRotation = null
         invalidateEarningsCache()
         result
     }
@@ -86,6 +89,7 @@ class ChutkiApiClient(context: Context) {
             .putString(KEY_EMAIL, user.optString("email"))
             .putString(KEY_NAME, user.optString("name"))
             .apply()
+        lastTokenRotation = null
         invalidateEarningsCache()
         result
     }
@@ -115,6 +119,7 @@ class ChutkiApiClient(context: Context) {
             .putString(KEY_EMAIL, user.optString("email"))
             .putString(KEY_NAME, user.optString("name"))
             .apply()
+        lastTokenRotation = null
         invalidateEarningsCache()
         result
     }
@@ -226,6 +231,7 @@ class ChutkiApiClient(context: Context) {
         invalidateEarningsCache()
         // Local logout is immediate; revoke the captured JWT asynchronously without blocking UI.
         preferences.edit().clear().apply()
+        lastTokenRotation = null
         if (token.isNotBlank()) {
             Thread({
                 var connection: HttpURLConnection? = null
@@ -271,8 +277,16 @@ class ChutkiApiClient(context: Context) {
         method: String,
         path: String,
         body: JSONObject? = null,
-        authenticated: Boolean = true
+        authenticated: Boolean = true,
+        tokenOverride: String? = null,
+        allowRefresh: Boolean = true
     ): JSONObject {
+        val token = if (authenticated) tokenOverride ?: accessToken else null
+        val requestUserId = if (authenticated) preferences.getString(KEY_USER_ID, null) else null
+        if (authenticated && token.isNullOrBlank()) {
+            throw ChutkiApiException("Session expired. Please sign in again.", 401)
+        }
+
         val connection = (URL(BASE_URL + path).openConnection() as HttpURLConnection).apply {
             requestMethod = method
             connectTimeout = CONNECT_TIMEOUT_MS
@@ -282,9 +296,7 @@ class ChutkiApiClient(context: Context) {
                 doOutput = true
                 setRequestProperty("Content-Type", "application/json; charset=utf-8")
             }
-            if (authenticated) {
-                val token = accessToken
-                if (token.isNullOrBlank()) throw ChutkiApiException("Session expired. Please sign in again.", 401)
+            if (authenticated && !token.isNullOrBlank()) {
                 setRequestProperty("Authorization", "Bearer $token")
             }
         }
@@ -302,7 +314,81 @@ class ChutkiApiClient(context: Context) {
             }.orEmpty()
             val json = if (text.isBlank()) JSONObject() else runCatching { JSONObject(text) }
                 .getOrElse { throw ChutkiApiException("Server returned an invalid response.", status) }
+
+            if (status == 401 && authenticated && allowRefresh &&
+                !token.isNullOrBlank() && path != "/api/auth/refresh"
+            ) {
+                val renewedToken = try {
+                    synchronized(sessionRefreshLock) {
+                        val latestToken = accessToken.orEmpty()
+                        val latestUserId = preferences.getString(KEY_USER_ID, null)
+                        if (requestUserId.isNullOrBlank() || latestUserId != requestUserId) {
+                            throw ChutkiApiException("Store session changed. Please retry.", 0)
+                        }
+                        if (latestToken != token) {
+                            val rotation = lastTokenRotation
+                            if (rotation?.first == token &&
+                                rotation.second == latestToken &&
+                                rotation.third == requestUserId
+                            ) {
+                                latestToken
+                            } else {
+                                throw ChutkiApiException("Store session changed. Please retry.", 0)
+                            }
+                        } else {
+                            val refresh = request(
+                                method = "POST",
+                                path = "/api/auth/refresh",
+                                body = JSONObject(),
+                                authenticated = true,
+                                tokenOverride = token,
+                                allowRefresh = false
+                            )
+                            val renewed = refresh.optString("token").trim()
+                            if (renewed.isBlank()) {
+                                throw ChutkiApiException("Cloudflare did not return a renewed Store session.", 502)
+                            }
+                            if (accessToken != token || preferences.getString(KEY_USER_ID, null) != requestUserId) {
+                                throw ChutkiApiException("Store session changed during renewal. Please retry.", 0)
+                            }
+                            preferences.edit().putString(KEY_TOKEN, renewed).apply()
+                            lastTokenRotation = Triple(token, renewed, requestUserId)
+                            renewed
+                        }
+                    }
+                } catch (error: Exception) {
+                    if (error is ChutkiApiException &&
+                        (error.httpStatus == 401 || error.httpStatus == 403) &&
+                        accessToken == token &&
+                        preferences.getString(KEY_USER_ID, null) == requestUserId
+                    ) {
+                        preferences.edit().clear().apply()
+                        lastTokenRotation = null
+                        invalidateEarningsCache()
+                    }
+                    throw error
+                }
+
+                return request(
+                    method = method,
+                    path = path,
+                    body = body,
+                    authenticated = authenticated,
+                    tokenOverride = renewedToken,
+                    allowRefresh = false
+                )
+            }
+
             if (status !in 200..299 || json.optBoolean("success", true).not()) {
+                if (status == 401 && authenticated && !allowRefresh &&
+                    !token.isNullOrBlank() &&
+                    accessToken == token &&
+                    preferences.getString(KEY_USER_ID, null) == requestUserId
+                ) {
+                    preferences.edit().clear().apply()
+                    lastTokenRotation = null
+                    invalidateEarningsCache()
+                }
                 throw ChutkiApiException(
                     json.optString("message").ifBlank { "Request failed ($status)." },
                     status,
