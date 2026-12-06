@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -136,8 +136,16 @@ jobs:
           }
           console.log('Store GPS no-fake-coordinate guard and discount API mapping: PASS');
           NODE
-      - name: Generate CI-only debug keystore
-        run: keytool -genkeypair -v -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=CI,C=US"
+      - name: Restore persistent Store signing key
+        uses: actions/cache@v4
+        with:
+          path: debug.keystore
+          key: chutki-store-debug-signing-v1
+      - name: Create Store signing key only on first build
+        run: |
+          if [ ! -f debug.keystore ]; then
+            keytool -genkeypair -v -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Chutki Store Debug,O=Chutki,C=IN"
+          fi
       - name: Print Google Sign-In Android SHA-1 for this debug APK
         shell: bash
         run: |
@@ -162,3 +170,30 @@ jobs:
           name: Chutki-Store-D1-Debug-APK
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+      - name: Prepare direct-download Store APK and update manifest
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && success()
+        run: |
+          cp app/build/outputs/apk/debug/app-debug.apk Chutki-Store.apk
+          cat > update.json <<EOF
+          {
+            "app": "store",
+            "packageName": "com.chutki.store",
+            "versionCode": ${GITHUB_RUN_NUMBER},
+            "versionName": "1.1.${GITHUB_RUN_NUMBER}",
+            "downloadUrl": "https://github.com/loanwisurau16-dot/Chutki-store-cloud/releases/latest/download/Chutki-Store.apk",
+            "releaseNotes": "Chutki Store app update",
+            "forceUpdate": false
+          }
+          EOF
+      - name: Publish Store APK release
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && success()
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: store-v${{ github.run_number }}
+          name: Chutki Store v1.1.${{ github.run_number }}
+          make_latest: true
+          files: |
+            Chutki-Store.apk
+            update.json
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
