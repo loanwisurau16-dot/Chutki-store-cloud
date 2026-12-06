@@ -21,11 +21,13 @@ class CloudflareStoreRepository(context: Context) : StoreDataSource {
     private val sessionState = MutableStateFlow(AuthSession())
 
     private suspend fun loadVerifiedStoreSession(uid: String, email: String): AuthSession {
-        val store = runCatching {
-            api.getStoreProfile().optJSONObject("store")
-        }.getOrNull()
-        val status = store?.optString("status", "pending") ?: "pending"
-        val approved = store?.optInt("approved") == 1 &&
+        // A network/Worker failure is not evidence that Admin has left the Store
+        // pending. Let the caller preserve the last known session and retry.
+        val response = api.getStoreProfile()
+        val store = response.optJSONObject("store")
+            ?: throw ChutkiApiException("Store profile is missing from the verified account response.")
+        val status = store.optString("status", "pending")
+        val approved = store.optInt("approved") == 1 &&
             status.equals("active", ignoreCase = true) &&
             store.optInt("suspended") != 1
         return AuthSession(
@@ -33,10 +35,10 @@ class CloudflareStoreRepository(context: Context) : StoreDataSource {
             email = email,
             isEmailVerified = true,
             pendingStoreApproval = !approved,
-            storeName = store?.optString("name").orEmpty(),
+            storeName = store.optString("name"),
             storeStatus = status,
-            storeAdminNote = store?.optString("admin_note").orEmpty(),
-            storeSuspended = store?.optInt("suspended") == 1
+            storeAdminNote = store.optString("admin_note"),
+            storeSuspended = store.optInt("suspended") == 1
         )
     }
 
