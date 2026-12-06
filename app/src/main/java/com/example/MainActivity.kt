@@ -37,6 +37,7 @@ import com.example.util.StoreUtils
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        AppUpdateChecker.checkForUpdate(this, "https://github.com/loanwisurau16-dot/Chutki-store-cloud/releases/latest/download/update.json")
         OrderAlertManager.ensureChannels(this)
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.light(
