@@ -86,6 +86,24 @@ jobs:
           }
           console.log('Store Google Credential Manager → Cloudflare JWT flow: PASS');
           NODE
+      - name: Verify Store GPS and store-wide discount persistence
+        shell: bash
+        run: |
+          node <<'NODE'
+          const fs = require('fs');
+          const model = fs.readFileSync('app/src/main/java/com/example/model/StoreModels.kt', 'utf8');
+          const profile = fs.readFileSync('app/src/main/java/com/example/ui/screens/ProfileTabScreen.kt', 'utf8');
+          const viewModel = fs.readFileSync('app/src/main/java/com/example/ui/StoreViewModel.kt', 'utf8');
+          const repository = fs.readFileSync('app/src/main/java/com/example/data/CloudflareStoreRepository.kt', 'utf8');
+          if (!model.includes('val lat: Double = Double.NaN') || !model.includes('val lng: Double = Double.NaN')) throw new Error('Missing Store coordinates must remain unknown, not use default map coordinates');
+          if (!profile.includes('storeProfile.lat.takeIf { it.isFinite() }') || !profile.includes('storeProfile.lng.takeIf { it.isFinite() }')) throw new Error('Blank coordinate inputs must remain blank for a Store with no GPS fix');
+          if (!viewModel.includes('if (hasLat != hasLng)') || !viewModel.includes('lat !in -90.0..90.0') || !viewModel.includes('lng !in -180.0..180.0')) throw new Error('Store must validate paired GPS coordinates and geographic ranges');
+          if (viewModel.includes('?: 26.4524') || viewModel.includes('?: 89.9723')) throw new Error('Store profile must not write hard-coded fallback GPS coordinates');
+          for (const token of ['store_discount_percent', 'store_discount_min_order', 'storeDiscountPercent', 'storeDiscountMinOrder']) {
+            if (!repository.includes(token)) throw new Error('Store discount settings missing from D1 API mapping: ' + token);
+          }
+          console.log('Store GPS no-fake-coordinate guard and discount API mapping: PASS');
+          NODE
       - name: Generate CI-only debug keystore
         run: keytool -genkeypair -v -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=CI,C=US"
       - name: Print Google Sign-In Android SHA-1 for this debug APK
