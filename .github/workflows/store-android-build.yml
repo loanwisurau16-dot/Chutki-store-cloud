@@ -54,6 +54,21 @@ jobs:
           console.log('Store silent refresh, token persistence, and bounded retry: PASS');
           NODE
 
+      - name: Verify Store approval state is not inferred from network failures
+        shell: bash
+        run: |
+          node <<'NODE'
+          const fs = require('fs');
+          const source = fs.readFileSync('app/src/main/java/com/example/data/CloudflareStoreRepository.kt', 'utf8');
+          const start = source.indexOf('private suspend fun loadVerifiedStoreSession');
+          const end = source.indexOf('// Push login/logout changes immediately', start);
+          if (start < 0 || end < 0) throw new Error('Verified Store session loader missing');
+          const loader = source.slice(start, end);
+          if (!loader.includes('val response = api.getStoreProfile()')) throw new Error('Store approval must be loaded from the authoritative Worker profile');
+          if (loader.includes('runCatching') || loader.includes('.getOrNull()')) throw new Error('Network/API failures must not be interpreted as pending Admin approval');
+          if (!loader.includes('Store profile is missing from the verified account response.')) throw new Error('Missing Store profile must be explicit, not silently treated as pending');
+          console.log('Store approval state and network-outage distinction: PASS');
+          NODE
       - name: Verify Store pickup-code recovery UI
         shell: bash
         run: |
