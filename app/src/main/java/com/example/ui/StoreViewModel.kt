@@ -1602,17 +1602,40 @@ class StoreViewModel(
             showToast("UPI Payout Lock active! Unlock in Security Shield before changing UPI.", ToastKind.DANGER)
             return
         }
-        val lat = latText.toDoubleOrNull() ?: 26.4524
-        val lng = lngText.toDoubleOrNull() ?: 89.9723
-        val discountPct = (discountPercentText.toIntOrNull() ?: 0).coerceIn(0, 80)
-        val discountMin = (discountMinText.toDoubleOrNull() ?: 0.0).coerceIn(0.0, 10000.0)
+        val cleanLatText = latText.trim()
+        val cleanLngText = lngText.trim()
+        val hasLat = cleanLatText.isNotEmpty()
+        val hasLng = cleanLngText.isNotEmpty()
+        if (hasLat != hasLng) {
+            showToast("GPS latitude and longitude dono fill karein, ya dono blank chhodein.", ToastKind.DANGER)
+            return
+        }
+        val coordinates = if (hasLat && hasLng) {
+            val lat = cleanLatText.toDoubleOrNull()
+            val lng = cleanLngText.toDoubleOrNull()
+            if (lat == null || lng == null || !lat.isFinite() || !lng.isFinite() ||
+                lat !in -90.0..90.0 || lng !in -180.0..180.0) {
+                showToast("Valid GPS coordinates enter karein ya Auto-Detect GPS use karein.", ToastKind.DANGER)
+                return
+            }
+            lat to lng
+        } else null
+        val discountPctInput = discountPercentText.trim().toIntOrNull()
+        val discountMinInput = discountMinText.trim().toDoubleOrNull()
+        if (discountPctInput == null || discountPctInput !in 0..80 ||
+            discountMinInput == null || !discountMinInput.isFinite() || discountMinInput !in 0.0..10000.0) {
+            showToast("Discount percentage 0–80 aur minimum order ₹0–₹10,000 ke beech enter karein.", ToastKind.DANGER)
+            return
+        }
+        val discountPct = discountPctInput
+        val discountMin = discountMinInput
         val cleanImg = StoreUtils.cleanAndResolveImageUrl(imageUrl)
         if (state.securityConfig.strictLinkSanitizer && imageUrl.isNotBlank() && cleanImg.isBlank()) {
             showToast("Unsafe or non-HTTPS banner image URL blocked!", ToastKind.DANGER)
             return
         }
 
-        val updates = mapOf<String, Any>(
+        val updates = linkedMapOf<String, Any>(
             "name" to StoreUtils.sanitizeText(name),
             "upiId" to cleanUpi,
             "cuisine" to StoreUtils.sanitizeText(cuisine),
@@ -1621,11 +1644,13 @@ class StoreViewModel(
             "storeDiscountMinOrder" to discountMin,
             "address" to StoreUtils.sanitizeText(address),
             "hours" to StoreUtils.sanitizeText(hours),
-            "imageUrl" to cleanImg,
-            "lat" to lat,
-            "lng" to lng,
-            "locationLink" to "https://www.google.com/maps?q=$lat,$lng"
+            "imageUrl" to cleanImg
         )
+        coordinates?.let { (lat, lng) ->
+            updates["lat"] = lat
+            updates["lng"] = lng
+            updates["locationLink"] = "https://www.google.com/maps?q=$lat,$lng"
+        }
         viewModelScope.launch {
             repo.updateStoreProfile(state.uid, updates).onSuccess {
                 showToast("Store profile, discounts & GPS saved!", ToastKind.SUCCESS)
