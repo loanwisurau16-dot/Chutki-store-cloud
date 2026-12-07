@@ -1,5 +1,8 @@
 package com.example.model
 
+/** Normalizes lowercase D1 payment states before Store UI comparisons. */
+fun normalizeStorePaymentStatus(value: String): String = value.trim().uppercase()
+
 data class StoreProfile(
     val name: String = "",
     val email: String = "",
