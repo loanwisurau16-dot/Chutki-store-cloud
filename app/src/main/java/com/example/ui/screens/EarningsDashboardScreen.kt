@@ -66,6 +66,7 @@ import com.example.model.OrderEarningsLedgerEntry
 import com.example.model.StorePayout
 import com.example.model.StoreProfile
 import com.example.ui.components.PartnerBadge
+import com.example.ui.components.StoreSearchFilterBar
 import com.example.ui.theme.BgCard
 import com.example.ui.theme.BgCardElevated
 import com.example.ui.theme.BgDark
@@ -107,6 +108,7 @@ fun EarningsDashboardScreen(
     }
 
     var selectedFilter by remember { mutableStateOf(LedgerFilterOption.ALL) }
+    var ledgerSearch by remember { mutableStateOf("") }
 
     val summary = remember(orderLedgerEntries, payouts) {
         EarningsCalculator.summarizeStoreDashboard(
@@ -115,11 +117,19 @@ fun EarningsDashboardScreen(
         )
     }
 
-    val filteredEntries = remember(summary.sortedLedgerEntries, selectedFilter) {
-        EarningsCalculator.filterLedgerEntries(
+    val filteredEntries = remember(summary.sortedLedgerEntries, selectedFilter, ledgerSearch) {
+        val statusFiltered = EarningsCalculator.filterLedgerEntries(
             entries = summary.sortedLedgerEntries,
             filter = selectedFilter
         )
+        val query = ledgerSearch.trim().lowercase()
+        if (query.isBlank()) statusFiltered else statusFiltered.filter { entry ->
+            listOf(
+                entry.orderId, entry.storeName, entry.orderStatus,
+                entry.paymentStatus, entry.ledgerStatus, entry.reversalReason,
+                entry.commissionRuleSource
+            ).any { it.orEmpty().lowercase().contains(query) }
+        }
     }
 
     Column(
@@ -226,7 +236,25 @@ fun EarningsDashboardScreen(
                     )
                 }
 
-                if (filteredEntries.isEmpty()) {
+                item {
+                    StoreSearchFilterBar(
+                        searchValue = ledgerSearch,
+                        onSearchChange = { ledgerSearch = it },
+                        searchPlaceholder = "Search order ID, status, payment or reversal reason...",
+                        modifier = Modifier.widthIn(max = 880.dp),
+                        testTag = "earnings_ledger"
+                    )
+                }
+
+                if (filteredEntries.isEmpty() && ledgerSearch.isNotBlank()) {
+                    item {
+                        Text(
+                            text = "No ledger entries match this search.",
+                            color = TextMuted,
+                            modifier = Modifier.widthIn(max = 880.dp).fillMaxWidth()
+                        )
+                    }
+                } else if (filteredEntries.isEmpty()) {
                     item {
                         EmptyLedgerStateCard(
                             selectedFilter = selectedFilter,
