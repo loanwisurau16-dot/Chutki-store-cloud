@@ -378,12 +378,19 @@ class CloudflareStoreRepository(context: Context) : StoreDataSource {
             if (totals != null) {
                 emit(
                     StoreEarningsSummary(
+                        totalOrderCount = totals.optInt("totalOrderCount", 0).coerceAtLeast(0),
+                        inProgressOrderCount = totals.optInt("inProgressOrderCount", 0).coerceAtLeast(0),
+                        pendingPaymentOrderCount = totals.optInt("pendingPaymentOrderCount", 0).coerceAtLeast(0),
+                        reversedOrderCount = totals.optInt("reversedOrderCount", 0).coerceAtLeast(0),
                         deliveredOrderCount = totals.optInt("deliveredOrderCount", 0).coerceAtLeast(0),
                         grossRevenue = totals.optLong("grossAmountPaise", 0L).coerceAtLeast(0L) / 100.0,
                         totalCommission = totals.optLong("commissionAmountPaise", 0L).coerceAtLeast(0L) / 100.0,
                         storeEarning = totals.optLong("storeEarningPaise", 0L).coerceAtLeast(0L) / 100.0,
                         paidPayout = totals.optLong("payoutPaidPaise", 0L).coerceAtLeast(0L) / 100.0,
                         payoutReserved = totals.optLong("payoutReservedPaise", 0L).coerceAtLeast(0L) / 100.0,
+                        paidPayoutCount = totals.optInt("payoutPaidCount", 0).coerceAtLeast(0),
+                        pendingPayoutCount = totals.optInt("payoutPendingCount", 0).coerceAtLeast(0),
+                        rejectedPayoutCount = totals.optInt("payoutRejectedCount", 0).coerceAtLeast(0),
                         availableBalance = totals.optLong("availablePaise", 0L).coerceAtLeast(0L) / 100.0,
                         ledgerRowsReturned = totals.optInt("ledgerRowsReturned", 0).coerceAtLeast(0),
                         ledgerRowsLimit = totals.optInt("ledgerRowsLimit", 500).coerceAtLeast(1)
