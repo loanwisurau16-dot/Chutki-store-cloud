@@ -86,7 +86,11 @@ fun WalletTabScreen(
     allOrders: List<StoreOrder>,
     orderLedgerEntries: Map<String, OrderEarningsLedgerEntry>,
     onRequestPayout: () -> Unit,
-    onToast: (String, ToastKind) -> Unit
+    onToast: (String, ToastKind) -> Unit,
+    pendingCodOrderCount: Int = 0,
+    pendingCodGrossRevenue: Double = 0.0,
+    pendingCodCommission: Double = 0.0,
+    pendingCodStoreShare: Double = 0.0
 ) {
     val context = LocalContext.current
     var payoutSearch by remember { mutableStateOf("") }
@@ -109,6 +113,7 @@ fun WalletTabScreen(
             val isReversed = ledger?.ledgerStatus == "REVERSED" || EarningsCalculator.isOrderReversed(order)
             val matchesStatus = when (orderFilter) {
                 "DELIVERED" -> order.status.equals("DELIVERED", ignoreCase = true) && !isReversed
+                "PAYMENT_PENDING" -> !isReversed && ledger?.ledgerStatus.equals("PENDING_PAYMENT", ignoreCase = true)
                 "REVERSED" -> isReversed
                 "ACTIVE" -> !isReversed && !order.status.equals("DELIVERED", ignoreCase = true) && !order.status.equals("CANCELLED", ignoreCase = true)
                 else -> true
@@ -233,6 +238,40 @@ fun WalletTabScreen(
                             Spacer(Modifier.width(6.dp))
                             Text("Sales CSV", color = TextMain, fontWeight = FontWeight.Bold)
                         }
+                    }
+                }
+            }
+        }
+
+        if (pendingCodOrderCount > 0) {
+            item {
+                Surface(
+                    modifier = Modifier.fillMaxWidth().testTag("wallet_pending_cod_receivable"),
+                    color = Color(0xFFFFF7E7),
+                    shape = RoundedCornerShape(16.dp),
+                    border = BorderStroke(1.dp, WarningAmber.copy(alpha = 0.7f))
+                ) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text("COD REMITTANCE PENDING", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.ExtraBold, color = SunnyAmberInk)
+                        Text(
+                            text = "$pendingCodOrderCount delivered COD order(s) • Gross ${EarningsCalculator.formatRupees(pendingCodGrossRevenue)} • Chutki ${EarningsCalculator.formatRupees(pendingCodCommission)}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TextMain
+                        )
+                        Text(
+                            text = "Expected Store share: ${EarningsCalculator.formatRupees(pendingCodStoreShare)}",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = SunnyAmberInk
+                        )
+                        Text(
+                            text = "Not withdrawable yet. This amount moves to your payable Wallet only after the Rider's COD cash handover is verified.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TextMuted
+                        )
                     }
                 }
             }
@@ -419,6 +458,7 @@ fun WalletTabScreen(
                     "ALL" to "All orders",
                     "ACTIVE" to "Active",
                     "DELIVERED" to "Delivered",
+                    "PAYMENT_PENDING" to "Payment pending",
                     "REVERSED" to "Reversed"
                 ),
                 testTag = "wallet_order_ledger"
@@ -447,8 +487,12 @@ fun WalletTabScreen(
             items(filteredOrders, key = { "ledger_${it.orderId}" }) { o ->
                 val ledger = orderLedgerEntries[o.orderId]
                 val isReversed = ledger?.ledgerStatus == "REVERSED" || EarningsCalculator.isOrderReversed(o)
+                val isPendingPayment = !isReversed && ledger?.ledgerStatus.equals("PENDING_PAYMENT", ignoreCase = true)
+                val isPendingCod = isPendingPayment && (ledger?.pendingPaymentReason == "COD_REMITTANCE_PENDING" || o.paymentMode.equals("COD", ignoreCase = true))
+                val displayedGross = if (isPendingPayment) ledger?.pendingGrossAmount ?: o.itemsValue else ledger?.grossAmount ?: o.itemsValue
                 val (sBg, sFg) = when {
                     isReversed -> DangerRed.copy(alpha = 0.16f) to DangerSoft
+                    isPendingPayment -> WarningAmber.copy(alpha = 0.16f) to SunnyAmberInk
                     o.status == "DELIVERED" -> FreshGreen.copy(alpha = 0.16f) to FreshGreen
                     else -> Color(0xFF3B82F6).copy(alpha = 0.14f) to Color(0xFF2563EB)
                 }
@@ -475,7 +519,12 @@ fun WalletTabScreen(
                                 color = TextMain
                             )
                             PartnerBadge(
-                                text = if (isReversed) "${o.status} • REVERSED" else o.status,
+                                text = when {
+                                    isReversed -> "${o.status} • REVERSED"
+                                    isPendingCod -> "DELIVERED • COD PENDING"
+                                    isPendingPayment -> "DELIVERED • PAYMENT PENDING"
+                                    else -> o.status
+                                },
                                 containerColor = sBg,
                                 contentColor = sFg
                             )
@@ -495,7 +544,7 @@ fun WalletTabScreen(
                                 color = TextMuted
                             )
                             Text(
-                                text = "Gross: ${EarningsCalculator.formatRupees(ledger?.grossAmount ?: o.itemsValue)}",
+                                text = "Gross: ${EarningsCalculator.formatRupees(displayedGross)}",
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.ExtraBold,
                                 color = TextMain
@@ -509,25 +558,36 @@ fun WalletTabScreen(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    text = if (isReversed) {
-                                        "Reversed Comm: ${EarningsCalculator.formatRupees(ledger.reversedCommissionAmount)}"
-                                    } else {
-                                        "Chutki (${EarningsCalculator.formatPercent(ledger.commissionPercentage)} • $ruleLabel): ${EarningsCalculator.formatRupees(ledger.commissionAmount)}"
+                                    text = when {
+                                        isReversed -> "Reversed Comm: ${EarningsCalculator.formatRupees(ledger.reversedCommissionAmount)}"
+                                        isPendingPayment -> "Pending Chutki (${EarningsCalculator.formatPercent(ledger.commissionPercentage)} • $ruleLabel): ${EarningsCalculator.formatRupees(ledger.pendingCommissionAmount)}"
+                                        else -> "Chutki (${EarningsCalculator.formatPercent(ledger.commissionPercentage)} • $ruleLabel): ${EarningsCalculator.formatRupees(ledger.commissionAmount)}"
                                     },
                                     style = MaterialTheme.typography.labelSmall,
                                     color = if (isReversed) DangerSoft else SunnyAmberInk,
                                     fontWeight = FontWeight.Bold
                                 )
                                 Text(
-                                    text = if (isReversed) {
-                                        "Net: ₹0"
-                                    } else {
-                                        "Store Earn: ${EarningsCalculator.formatRupees(ledger.storeEarning)}"
+                                    text = when {
+                                        isReversed -> "Net: ₹0"
+                                        isPendingPayment -> "Pending Store Share: ${EarningsCalculator.formatRupees(ledger.pendingStoreEarning)}"
+                                        else -> "Store Earn: ${EarningsCalculator.formatRupees(ledger.storeEarning)}"
                                     },
                                     style = MaterialTheme.typography.labelMedium,
                                     fontFamily = JetBrainsMonoFontFamily,
                                     fontWeight = FontWeight.ExtraBold,
-                                    color = if (isReversed) DangerSoft else FreshGreen
+                                    color = when {
+                                        isReversed -> DangerSoft
+                                        isPendingPayment -> SunnyAmberInk
+                                        else -> FreshGreen
+                                    }
+                                )
+                            }
+                            if (isPendingPayment) {
+                                Text(
+                                    text = if (isPendingCod) "Awaiting Rider COD cash handover verification. This amount is not available for withdrawal yet." else "Awaiting payment verification. This amount is not available for withdrawal yet.",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = SunnyAmberInk
                                 )
                             }
                         }

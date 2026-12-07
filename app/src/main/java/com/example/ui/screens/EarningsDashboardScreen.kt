@@ -101,7 +101,11 @@ fun EarningsDashboardScreen(
     payouts: List<StorePayout>,
     onRequestPayout: () -> Unit,
     onOpenWalletPayouts: (() -> Unit)? = null,
-    onBack: (() -> Unit)? = null
+    onBack: (() -> Unit)? = null,
+    pendingCodOrderCount: Int = 0,
+    pendingCodGrossRevenue: Double = 0.0,
+    pendingCodCommission: Double = 0.0,
+    pendingCodStoreShare: Double = 0.0
 ) {
     if (onBack != null) {
         BackHandler(onBack = onBack)
@@ -110,10 +114,15 @@ fun EarningsDashboardScreen(
     var selectedFilter by remember { mutableStateOf(LedgerFilterOption.ALL) }
     var ledgerSearch by remember { mutableStateOf("") }
 
-    val summary = remember(orderLedgerEntries, payouts) {
+    val summary = remember(orderLedgerEntries, payouts, pendingCodOrderCount, pendingCodGrossRevenue, pendingCodCommission, pendingCodStoreShare) {
         EarningsCalculator.summarizeStoreDashboard(
             ledgerEntries = orderLedgerEntries.values.toList(),
             payouts = payouts
+        ).copy(
+            pendingCodOrderCount = pendingCodOrderCount,
+            pendingCodGrossRevenue = pendingCodGrossRevenue,
+            pendingCodCommission = pendingCodCommission,
+            pendingCodStoreShare = pendingCodStoreShare
         )
     }
 
@@ -343,7 +352,7 @@ private fun HeroPartnerIncomeCard(
                                 .background(EmeraldPrimary)
                         )
                         Text(
-                            text = "RTDB Ledger Live",
+                            text = "D1 Ledger Live",
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
                             color = FreshGreen
@@ -366,6 +375,43 @@ private fun HeroPartnerIncomeCard(
                     style = MaterialTheme.typography.bodySmall,
                     color = TextMuted
                 )
+            }
+
+            if (summary.pendingCodOrderCount > 0) {
+                Surface(
+                    modifier = Modifier.fillMaxWidth().testTag("earnings_pending_cod_receivable"),
+                    color = Color(0xFFFFF7E7),
+                    shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(1.dp, SunnyYellow.copy(alpha = 0.75f))
+                ) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Text(
+                            text = "COD REMITTANCE PENDING • ${summary.pendingCodOrderCount} ORDER(S)",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = SunnyAmberInk
+                        )
+                        Text(
+                            text = "Expected Store share: ${EarningsCalculator.formatRupees(summary.pendingCodStoreShare)}",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = FreshGreen
+                        )
+                        Text(
+                            text = "Gross ${EarningsCalculator.formatRupees(summary.pendingCodGrossRevenue)} • Chutki ${EarningsCalculator.formatRupees(summary.pendingCodCommission)}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = TextMuted
+                        )
+                        Text(
+                            text = "Not withdrawable until the Rider's COD cash handover is verified.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TextMuted
+                        )
+                    }
+                }
             }
 
             Row(
@@ -908,6 +954,7 @@ private fun LedgerFilterHeader(
                     LedgerFilterOption.ALL -> summary.totalOrderCount
                     LedgerFilterOption.ACTIVE -> summary.activeOrderCount
                     LedgerFilterOption.DELIVERED -> summary.deliveredOrderCount
+                    LedgerFilterOption.PAYMENT_PENDING -> summary.pendingPaymentOrderCount
                     LedgerFilterOption.REVERSED -> summary.reversedOrderCount
                 }
                 val isSelected = selectedFilter == option
@@ -947,9 +994,13 @@ private fun LedgerTransactionCard(
     modifier: Modifier = Modifier
 ) {
     val isReversed = EarningsCalculator.isLedgerReversed(entry)
-    val isDelivered = !isReversed && entry.orderStatus.equals("DELIVERED", ignoreCase = true)
+    val isPendingPayment = !isReversed && entry.ledgerStatus.equals("PENDING_PAYMENT", ignoreCase = true)
+    val isPendingCod = isPendingPayment && entry.pendingPaymentReason.equals("COD_REMITTANCE_PENDING", ignoreCase = true)
+    val isDelivered = !isReversed && !isPendingPayment && entry.orderStatus.equals("DELIVERED", ignoreCase = true)
     val (statusBg, statusFg, statusLabel) = when {
         isReversed -> Triple(DangerRed.copy(alpha = 0.14f), DangerSoft, "${entry.orderStatus} • REVERSED")
+        isPendingCod -> Triple(Color(0xFFFFF7E7), SunnyAmberInk, "DELIVERED • COD PENDING")
+        isPendingPayment -> Triple(Color(0xFFFFF7E7), SunnyAmberInk, "DELIVERED • PAYMENT PENDING")
         isDelivered -> Triple(EmeraldSoft, FreshGreen, "DELIVERED • ACTIVE")
         else -> Triple(InfoSky.copy(alpha = 0.14f), InfoSoft, "${entry.orderStatus} • IN-FLIGHT")
     }
@@ -964,7 +1015,11 @@ private fun LedgerTransactionCard(
         shape = RoundedCornerShape(16.dp),
         border = BorderStroke(
             1.dp,
-            if (isReversed) DangerRed.copy(alpha = 0.45f) else BorderSlate
+            when {
+                isReversed -> DangerRed.copy(alpha = 0.45f)
+                isPendingPayment -> Color(0xFFE9BD58)
+                else -> BorderSlate
+            }
         ),
         shadowElevation = 1.dp
     ) {
@@ -1005,27 +1060,35 @@ private fun LedgerTransactionCard(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 LedgerMetricColumn(
-                    label = "Gross Sale",
-                    value = EarningsCalculator.formatRupees(entry.grossAmount),
+                    label = if (isPendingPayment) "Pending Gross" else "Gross Sale",
+                    value = EarningsCalculator.formatRupees(if (isPendingPayment) entry.pendingGrossAmount else entry.grossAmount),
                     valueColor = TextMain,
                     modifier = Modifier.weight(1f)
                 )
                 LedgerMetricColumn(
-                    label = if (isReversed) "Reversed Fee" else "Chutki (${EarningsCalculator.formatPercent(entry.commissionPercentage)})",
-                    value = if (isReversed) {
-                        "-${EarningsCalculator.formatRupees(entry.reversedCommissionAmount)}"
-                    } else {
-                        "-${EarningsCalculator.formatRupees(entry.commissionAmount)}"
+                    label = when {
+                        isReversed -> "Reversed Fee"
+                        isPendingPayment -> "Pending Chutki (${EarningsCalculator.formatPercent(entry.commissionPercentage)})"
+                        else -> "Chutki (${EarningsCalculator.formatPercent(entry.commissionPercentage)})"
+                    },
+                    value = when {
+                        isReversed -> "-${EarningsCalculator.formatRupees(entry.reversedCommissionAmount)}"
+                        isPendingPayment -> "-${EarningsCalculator.formatRupees(entry.pendingCommissionAmount)}"
+                        else -> "-${EarningsCalculator.formatRupees(entry.commissionAmount)}"
                     },
                     valueColor = if (isReversed) DangerSoft else SunnyAmberInk,
                     modifier = Modifier.weight(1f)
                 )
                 LedgerMetricColumn(
-                    label = if (isReversed) "Reversed Share" else "Store Earning",
-                    value = if (isReversed) {
-                        EarningsCalculator.formatRupees(0.0)
-                    } else {
-                        EarningsCalculator.formatRupees(entry.storeEarning)
+                    label = when {
+                        isReversed -> "Reversed Share"
+                        isPendingPayment -> "Pending Share"
+                        else -> "Store Earning"
+                    },
+                    value = when {
+                        isReversed -> EarningsCalculator.formatRupees(0.0)
+                        isPendingPayment -> EarningsCalculator.formatRupees(entry.pendingStoreEarning)
+                        else -> EarningsCalculator.formatRupees(entry.storeEarning)
                     },
                     valueColor = if (isReversed) DangerSoft else FreshGreen,
                     modifier = Modifier.weight(1f)
@@ -1050,6 +1113,13 @@ private fun LedgerTransactionCard(
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
+                    )
+                } else if (isPendingPayment) {
+                    Text(
+                        text = if (isPendingCod) "Awaiting Rider COD cash handover verification • Not withdrawable" else "Awaiting payment verification • Not withdrawable",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = SunnyAmberInk
                     )
                 } else {
                     Text(

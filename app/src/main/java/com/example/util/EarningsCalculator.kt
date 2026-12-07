@@ -44,6 +44,7 @@ enum class LedgerFilterOption(val label: String) {
     ALL("All"),
     ACTIVE("Active"),
     DELIVERED("Delivered"),
+    PAYMENT_PENDING("Payment Pending"),
     REVERSED("Reversed")
 }
 
@@ -67,6 +68,10 @@ data class EarningsDashboardSummary(
     val deliveredOrderCount: Int = 0,
     val inProgressOrderCount: Int = 0,
     val pendingPaymentOrderCount: Int = 0,
+    val pendingCodOrderCount: Int = 0,
+    val pendingCodGrossRevenue: Double = 0.0,
+    val pendingCodCommission: Double = 0.0,
+    val pendingCodStoreShare: Double = 0.0,
     val activeOrderCount: Int = 0,
     val reversedOrderCount: Int = 0,
     val totalOrderCount: Int = 0,
@@ -344,6 +349,12 @@ object EarningsCalculator {
                     storeEarning = 0.0,
                     estimatedProfit = 0.0,
                     commissionDeducted = false,
+                    pendingGrossAmount = existingEntry.pendingGrossAmount.takeIf { it > 0.0 } ?: existingEntry.grossAmount,
+                    pendingCommissionAmount = existingEntry.pendingCommissionAmount.takeIf { it > 0.0 } ?: existingEntry.commissionAmount,
+                    pendingStoreEarning = existingEntry.pendingStoreEarning.takeIf { it > 0.0 } ?: existingEntry.storeEarning,
+                    pendingPaymentReason = existingEntry.pendingPaymentReason.ifBlank {
+                        if (order.paymentMode.equals("COD", ignoreCase = true) || order.paymentStatus.equals("COD", ignoreCase = true)) "COD_REMITTANCE_PENDING" else "PAYMENT_VERIFICATION_PENDING"
+                    },
                     storeName = existingEntry.storeName.ifBlank { storeName }
                 )
             }
@@ -353,6 +364,10 @@ object EarningsCalculator {
                 ledgerStatus = if (order.status.trim().equals("DELIVERED", ignoreCase = true) &&
                     existingEntry.ledgerStatus.equals("PENDING_PAYMENT", ignoreCase = true)
                 ) "ACTIVE" else existingEntry.ledgerStatus,
+                pendingGrossAmount = 0.0,
+                pendingCommissionAmount = 0.0,
+                pendingStoreEarning = 0.0,
+                pendingPaymentReason = "",
                 storeName = existingEntry.storeName.ifBlank { storeName }
             )
         }
@@ -430,6 +445,10 @@ object EarningsCalculator {
             resolveCommission(null, order.restaurantId, null, rules).percent
         }
         val storeEarningBd = round2(grossBd.subtract(totalCommBd))
+        val serverPendingSnapshot = existingEntry?.takeIf { it.ledgerStatus.equals("PENDING_PAYMENT", ignoreCase = true) && it.pendingGrossAmount > 0.0 }
+        val pendingGrossBd = serverPendingSnapshot?.let { BigDecimal.valueOf(it.pendingGrossAmount) } ?: grossBd
+        val pendingCommissionBd = serverPendingSnapshot?.let { BigDecimal.valueOf(it.pendingCommissionAmount) } ?: totalCommBd
+        val pendingStoreEarningBd = serverPendingSnapshot?.let { BigDecimal.valueOf(it.pendingStoreEarning) } ?: storeEarningBd
         val estimatedProfitBd = round2(storeEarningBd.subtract(totalCostBd))
         val createdTs = if (order.createdAt > 0L) order.createdAt else nowMillis
 
@@ -474,6 +493,13 @@ object EarningsCalculator {
                 reversedStoreEarning = 0.0,
                 commissionRuleSource = dominantSource.name,
                 commissionDeducted = !deliveredPendingPayment,
+                pendingGrossAmount = if (deliveredPendingPayment) pendingGrossBd.toDouble() else 0.0,
+                pendingCommissionAmount = if (deliveredPendingPayment) pendingCommissionBd.toDouble() else 0.0,
+                pendingStoreEarning = if (deliveredPendingPayment) pendingStoreEarningBd.toDouble() else 0.0,
+                pendingPaymentReason = if (deliveredPendingPayment) {
+                    serverPendingSnapshot?.pendingPaymentReason?.takeIf { it.isNotBlank() }
+                        ?: if (order.paymentMode.equals("COD", ignoreCase = true) || order.paymentStatus.equals("COD", ignoreCase = true)) "COD_REMITTANCE_PENDING" else "PAYMENT_VERIFICATION_PENDING"
+                } else "",
                 createdAt = createdTs,
                 updatedAt = nowMillis
             )
@@ -536,6 +562,9 @@ object EarningsCalculator {
             LedgerFilterOption.DELIVERED -> sorted.filter {
                 !isLedgerReversed(it) && it.orderStatus.equals("DELIVERED", ignoreCase = true)
             }
+            LedgerFilterOption.PAYMENT_PENDING -> sorted.filter {
+                !isLedgerReversed(it) && it.ledgerStatus.equals("PENDING_PAYMENT", ignoreCase = true)
+            }
             LedgerFilterOption.REVERSED -> sorted.filter { isLedgerReversed(it) }
         }
     }
@@ -574,6 +603,11 @@ object EarningsCalculator {
         var inProgressSales = BigDecimal.ZERO
         var inProgressCount = 0
 
+        var pendingCodCount = 0
+        var pendingCodGross = BigDecimal.ZERO
+        var pendingCodCommission = BigDecimal.ZERO
+        var pendingCodStoreShare = BigDecimal.ZERO
+
         var reversedStoreEarning = BigDecimal.ZERO
         var reversedComm = BigDecimal.ZERO
         var reversedCount = 0
@@ -590,8 +624,13 @@ object EarningsCalculator {
                 sourceCounts[src] = (sourceCounts[src] ?: 0) + 1
 
                 if (entry.ledgerStatus.equals("PENDING_PAYMENT", ignoreCase = true)) {
-                    // Delivered COD/unverified orders remain visible in the ledger,
-                    // but cannot inflate settled Store revenue or withdrawable earnings.
+                    // Expected COD receivable is informational only; it is not payout-eligible.
+                    if (entry.pendingPaymentReason.equals("COD_REMITTANCE_PENDING", ignoreCase = true) || entry.paymentStatus.equals("COD", ignoreCase = true)) {
+                        pendingCodCount++
+                        pendingCodGross = pendingCodGross.add(BigDecimal.valueOf(entry.pendingGrossAmount))
+                        pendingCodCommission = pendingCodCommission.add(BigDecimal.valueOf(entry.pendingCommissionAmount))
+                        pendingCodStoreShare = pendingCodStoreShare.add(BigDecimal.valueOf(entry.pendingStoreEarning))
+                    }
                 } else if (entry.orderStatus.equals("DELIVERED", ignoreCase = true)) {
                     deliveredCount++
                     deliveredSales = deliveredSales.add(BigDecimal.valueOf(entry.grossAmount))
@@ -668,6 +707,11 @@ object EarningsCalculator {
             totalSalesAllActive = totalSalesActiveDouble,
             deliveredOrderCount = deliveredCount,
             inProgressOrderCount = inProgressCount,
+            pendingPaymentOrderCount = sorted.count { !isLedgerReversed(it) && it.ledgerStatus.equals("PENDING_PAYMENT", ignoreCase = true) },
+            pendingCodOrderCount = pendingCodCount,
+            pendingCodGrossRevenue = round2(pendingCodGross.toDouble()),
+            pendingCodCommission = round2(pendingCodCommission.toDouble()),
+            pendingCodStoreShare = round2(pendingCodStoreShare.toDouble()),
             activeOrderCount = activeCount,
             reversedOrderCount = reversedCount,
             totalOrderCount = sorted.size,
@@ -715,6 +759,10 @@ object EarningsCalculator {
             deliveredOrderCount = lifetime.deliveredOrderCount,
             inProgressOrderCount = lifetime.inProgressOrderCount,
             pendingPaymentOrderCount = lifetime.pendingPaymentOrderCount,
+            pendingCodOrderCount = lifetime.pendingCodOrderCount,
+            pendingCodGrossRevenue = lifetime.pendingCodGrossRevenue,
+            pendingCodCommission = lifetime.pendingCodCommission,
+            pendingCodStoreShare = lifetime.pendingCodStoreShare,
             activeOrderCount = lifetime.deliveredOrderCount + lifetime.inProgressOrderCount +
                 lifetime.pendingPaymentOrderCount,
             reversedOrderCount = lifetime.reversedOrderCount,
