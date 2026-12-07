@@ -674,7 +674,9 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithText("DUPLICATE?").assertIsDisplayed()
 
         // Tapping Accept Order on CRITICAL risk triggers confirmation dialog first
-        composeTestRule.onNodeWithText("Accept Order").performClick()
+        composeTestRule.onNodeWithText("Accept Order")
+            .performScrollTo()
+            .performClick()
         composeTestRule.waitForIdle()
         assertEquals(null, acceptedOrderId)
         composeTestRule.onNodeWithTag("confirm_high_risk_accept_button").assertIsDisplayed()
