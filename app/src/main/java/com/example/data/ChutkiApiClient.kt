@@ -10,6 +10,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Cloudflare Worker client for the Chutki Store app.
@@ -18,6 +19,9 @@ import kotlinx.coroutines.sync.withLock
  * keeps the JWT in private app preferences and never accepts a D1 credential.
  */
 class ChutkiApiClient(context: Context) {
+    private data class CachedRead(val payload: String, val savedAtMs: Long)
+    private val readCache = ConcurrentHashMap<String, CachedRead>()
+    private val readLocks = ConcurrentHashMap<String, Mutex>()
     private val earningsMutex = Mutex()
     private val sessionRefreshLock = Any()
     @Volatile private var lastTokenRotation: Triple<String, String, String>? = null
@@ -27,6 +31,14 @@ class ChutkiApiClient(context: Context) {
     private fun invalidateEarningsCache() {
         cachedEarningsPayload = null
         cachedEarningsAtMs = 0L
+    }
+
+    private fun invalidateReadCache(vararg paths: String) {
+        paths.forEach { readCache.remove(it) }
+    }
+
+    private fun clearReadCache() {
+        readCache.clear()
     }
     private val preferences = context.applicationContext.getSharedPreferences(
         "chutki_store_cloudflare_session",
@@ -66,6 +78,7 @@ class ChutkiApiClient(context: Context) {
             .apply()
         lastTokenRotation = null
         invalidateEarningsCache()
+        clearReadCache()
         result
     }
 
@@ -91,6 +104,7 @@ class ChutkiApiClient(context: Context) {
             .apply()
         lastTokenRotation = null
         invalidateEarningsCache()
+        clearReadCache()
         result
     }
 
@@ -121,6 +135,7 @@ class ChutkiApiClient(context: Context) {
             .apply()
         lastTokenRotation = null
         invalidateEarningsCache()
+        clearReadCache()
         result
     }
 
@@ -143,20 +158,20 @@ class ChutkiApiClient(context: Context) {
         post(
             "/api/store/orders/status",
             JSONObject().put("order_id", orderId).put("status", status)
-        ).also { invalidateEarningsCache() }
+        ).also { invalidateEarningsCache(); invalidateReadCache("/api/store/orders") }
 
     suspend fun rejectOrder(orderId: String, reason: String): JSONObject =
         post(
             "/api/store/orders/reject",
             JSONObject().put("order_id", orderId).put("reason", reason)
-        ).also { invalidateEarningsCache() }
+        ).also { invalidateEarningsCache(); invalidateReadCache("/api/store/orders") }
 
     suspend fun setStoreOpen(isOpen: Boolean): JSONObject =
         post("/api/store/open-status", JSONObject().put("is_open", isOpen))
 
     suspend fun markOrderReady(orderId: String): JSONObject =
         post("/api/store/orders/ready-for-pickup", JSONObject().put("order_id", orderId))
-            .also { invalidateEarningsCache() }
+            .also { invalidateEarningsCache(); invalidateReadCache("/api/store/orders") }
 
     // These three Store screens consume the same earnings payload. Coalesce their
     // polling into a short in-memory cache to avoid duplicate D1 reads on tab startup.
@@ -187,9 +202,11 @@ class ChutkiApiClient(context: Context) {
             .put("phone", phone)
             .put("reason", reason)
             .put("risk_score", riskScore))
+            .also { invalidateReadCache("/api/store/security-context") }
 
     suspend fun clearOrderSpamFlag(orderId: String): JSONObject =
         post("/api/store/security/clear", JSONObject().put("order_id", orderId))
+            .also { invalidateReadCache("/api/store/security-context") }
 
 
     suspend fun submitFeedback(payload: JSONObject): JSONObject =
@@ -229,6 +246,7 @@ class ChutkiApiClient(context: Context) {
     fun signOut() {
         val token = preferences.getString(KEY_TOKEN, null).orEmpty()
         invalidateEarningsCache()
+        clearReadCache()
         // Local logout is immediate; revoke the captured JWT asynchronously without blocking UI.
         preferences.edit().clear().apply()
         lastTokenRotation = null
@@ -261,8 +279,25 @@ class ChutkiApiClient(context: Context) {
     private suspend fun postPublic(path: String, body: JSONObject): JSONObject =
         withContext(Dispatchers.IO) { request("POST", path, body, authenticated = false) }
 
-    private suspend fun get(path: String): JSONObject =
-        withContext(Dispatchers.IO) { request("GET", path) }
+    private suspend fun get(path: String): JSONObject = withContext(Dispatchers.IO) {
+        val ttlMs = when (path) {
+            "/api/store/orders" -> ORDERS_READ_CACHE_TTL_MS
+            "/api/store/security-context" -> SECURITY_CONTEXT_READ_CACHE_TTL_MS
+            else -> 0L
+        }
+        if (ttlMs == 0L) return@withContext request("GET", path)
+        val lock = readLocks.computeIfAbsent(path) { Mutex() }
+        lock.withLock {
+            val now = System.currentTimeMillis()
+            val cached = readCache[path]
+            if (cached != null && now - cached.savedAtMs < ttlMs) {
+                return@withLock JSONObject(cached.payload)
+            }
+            val fresh = request("GET", path)
+            readCache[path] = CachedRead(fresh.toString(), System.currentTimeMillis())
+            JSONObject(fresh.toString())
+        }
+    }
 
     private suspend fun post(path: String, body: JSONObject): JSONObject =
         withContext(Dispatchers.IO) { request("POST", path, body) }
@@ -414,6 +449,8 @@ class ChutkiApiClient(context: Context) {
         private const val CONNECT_TIMEOUT_MS = 15_000
         private const val READ_TIMEOUT_MS = 20_000
         private const val EARNINGS_CACHE_TTL_MS = 5_000L
+        private const val ORDERS_READ_CACHE_TTL_MS = 1_500L
+        private const val SECURITY_CONTEXT_READ_CACHE_TTL_MS = 1_500L
     }
 }
 

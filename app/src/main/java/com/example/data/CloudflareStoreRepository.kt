@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.distinctUntilChanged
 import org.json.JSONObject
 
 /**
@@ -187,7 +188,7 @@ class CloudflareStoreRepository(context: Context) : StoreDataSource {
             if (store != null) emit(
                 StoreProfile(
                     name = store.optString("name"),
-                    email = api.getCurrentUser().optJSONObject("user")?.optString("email").orEmpty(),
+                    email = api.signedInEmail,
                     cuisine = store.optString("cuisine"),
                     address = store.optString("address"),
                     phone = store.optString("phone"),
@@ -208,7 +209,7 @@ class CloudflareStoreRepository(context: Context) : StoreDataSource {
             )
             delay(PROFILE_POLL_MS)
         }
-    }
+    }.distinctUntilChanged()
 
     override fun observeAllStores(): Flow<Map<String, StoreProfile>> = flow { emit(emptyMap()) }
     override fun observeStoreOrders(uid: String): Flow<List<StoreOrder>> = flow {
@@ -257,7 +258,7 @@ class CloudflareStoreRepository(context: Context) : StoreDataSource {
             })
             delay(ORDERS_POLL_MS)
         }
-    }
+    }.distinctUntilChanged()
 
     override fun observeIncomingKotOrders(uid: String): Flow<StoreOrder> =
         observeStoreOrders(uid)
@@ -294,7 +295,7 @@ class CloudflareStoreRepository(context: Context) : StoreDataSource {
             })
             delay(CATALOG_POLL_MS)
         }
-    }
+    }.distinctUntilChanged()
 
     override fun observeDeliveryRiders(): Flow<Map<String, DeliveryRider>> = flow {
         while (true) {
@@ -314,7 +315,7 @@ class CloudflareStoreRepository(context: Context) : StoreDataSource {
             })
             delay(SECURITY_POLL_MS)
         }
-    }
+    }.distinctUntilChanged()
     override fun observeCustomers(): Flow<Map<String, CustomerRecord>> = flow {
         while (true) {
             val rows = runCatching { api.getSecurityContext().optJSONArray("customers") }.getOrNull()
@@ -327,21 +328,21 @@ class CloudflareStoreRepository(context: Context) : StoreDataSource {
             })
             delay(SECURITY_POLL_MS)
         }
-    }
+    }.distinctUntilChanged()
     override fun observeAdminSettings(): Flow<AdminSettings> = flow {
         while (true) {
             val rules = runCatching { api.getEarnings().optJSONObject("commissionRules") }.getOrNull()
             if (rules != null) emit(AdminSettings(commissionPercent = rules.optDouble("globalCommissionPercent", 5.0)))
             delay(FINANCE_POLL_MS)
         }
-    }
+    }.distinctUntilChanged()
     override fun observeCommissionRules(): Flow<CommissionRules> = flow {
         while (true) {
             val rules = runCatching { api.getEarnings().optJSONObject("commissionRules") }.getOrNull()
             if (rules != null) emit(CommissionRules(globalCommissionPercent = rules.optDouble("globalCommissionPercent", 5.0)))
             delay(FINANCE_POLL_MS)
         }
-    }
+    }.distinctUntilChanged()
     override fun observeStoreEarningsLedger(uid: String): Flow<Map<String, OrderEarningsLedgerEntry>> = flow {
         while (true) {
             val ledger = runCatching { api.getEarnings().optJSONArray("ledger") }.getOrNull()
@@ -369,7 +370,7 @@ class CloudflareStoreRepository(context: Context) : StoreDataSource {
             })
             delay(FINANCE_POLL_MS)
         }
-    }
+    }.distinctUntilChanged()
     override fun observeAllEarningsLedger(): Flow<Map<String, OrderEarningsLedgerEntry>> = flow { emit(emptyMap()) }
     override fun observeStorePayouts(uid: String): Flow<List<StorePayout>> = flow {
         while (true) {
@@ -392,7 +393,7 @@ class CloudflareStoreRepository(context: Context) : StoreDataSource {
             })
             delay(PAYOUT_POLL_MS)
         }
-    }
+    }.distinctUntilChanged()
     override fun observeStoreFeedbacks(uid: String): Flow<List<StoreFeedback>> = flow {
         while (true) {
             val rows = runCatching { api.getFeedback().optJSONArray("feedbacks") }.getOrNull()
@@ -415,7 +416,7 @@ class CloudflareStoreRepository(context: Context) : StoreDataSource {
             })
             delay(FEEDBACK_POLL_MS)
         }
-    }
+    }.distinctUntilChanged()
 
     override suspend fun toggleStoreOpen(uid: String, isOpen: Boolean): Result<Unit> = apiResult { api.setStoreOpen(isOpen) }
     override suspend fun updateStoreProfile(uid: String, updates: Map<String, Any>): Result<Unit> = apiResult {
