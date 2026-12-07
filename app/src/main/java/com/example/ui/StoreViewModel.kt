@@ -394,7 +394,7 @@ class StoreViewModel(
             var totalProfit = 0.0
 
             bundle.orders.forEach { o ->
-                if (o.status == "DELIVERED" && !EarningsCalculator.isOrderReversed(o)) {
+                if (EarningsCalculator.isRevenueEligible(o)) {
                     deliveredCount++
                     val ledger = effectiveStoreLedger[o.orderId]
                     grossRevenue += ledger?.grossAmount ?: o.itemsValue
