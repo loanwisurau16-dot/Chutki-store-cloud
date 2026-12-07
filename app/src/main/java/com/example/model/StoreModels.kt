@@ -148,12 +148,19 @@ data class CommissionRules(
 )
 
 data class StoreEarningsSummary(
+    val totalOrderCount: Int = 0,
+    val inProgressOrderCount: Int = 0,
+    val pendingPaymentOrderCount: Int = 0,
+    val reversedOrderCount: Int = 0,
     val deliveredOrderCount: Int = 0,
     val grossRevenue: Double = 0.0,
     val totalCommission: Double = 0.0,
     val storeEarning: Double = 0.0,
     val paidPayout: Double = 0.0,
     val payoutReserved: Double = 0.0,
+    val paidPayoutCount: Int = 0,
+    val pendingPayoutCount: Int = 0,
+    val rejectedPayoutCount: Int = 0,
     val availableBalance: Double = 0.0,
     val ledgerRowsReturned: Int = 0,
     val ledgerRowsLimit: Int = 500
