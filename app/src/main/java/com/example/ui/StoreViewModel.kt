@@ -420,7 +420,10 @@ class StoreViewModel(
             val settled = EarningsCalculator.round2(
                 bundle.payouts.filter { it.status == "PAID" }.sumOf { it.amount }
             )
-            val pendingBalance = EarningsCalculator.round2(max(0.0, netShare - settled))
+            val pendingBalance = EarningsCalculator.calculateWithdrawableStoreBalance(
+                settledStoreEarnings = netShare,
+                payouts = bundle.payouts
+            )
             val storeReports = EarningsCalculator.buildStoreReports(
                 ledgerEntries = effectiveAllLedger.values.toList(),
                 storesById = bundle.allStores
