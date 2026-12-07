@@ -38,6 +38,8 @@ data class OrderItem(
 
 data class StoreOrder(
     val orderId: String = "",
+    val batchGroupId: String = "",
+    val checkoutStoreCount: Int = 1,
     val restaurantId: String = "",
     val customerUid: String = "",
     val deliveryUid: String = "",

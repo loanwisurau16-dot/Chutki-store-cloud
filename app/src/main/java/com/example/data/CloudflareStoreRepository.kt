@@ -231,6 +231,8 @@ class CloudflareStoreRepository(context: Context) : StoreDataSource {
                     }
                     add(StoreOrder(
                         orderId = o.optString("id"),
+                        batchGroupId = o.optString("batch_group_id").ifBlank { o.optString("id") },
+                        checkoutStoreCount = o.optInt("checkout_store_count", 1).coerceAtLeast(1),
                         restaurantId = o.optString("store_id"),
                         customerUid = o.optString("customer_id"),
                         deliveryUid = o.optString("rider_id"),

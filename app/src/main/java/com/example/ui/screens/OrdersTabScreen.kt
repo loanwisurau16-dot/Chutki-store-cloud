@@ -451,6 +451,14 @@ private fun OrderPackingCard(
                             style = MaterialTheme.typography.bodySmall,
                             color = TextMuted
                         )
+                        if (order.checkoutStoreCount > 1) {
+                            Text(
+                                text = "MULTI-STORE CHECKOUT • ${order.checkoutStoreCount} STORE ORDERS • ONE RIDER TRIP",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = InfoSky,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
                     }
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
