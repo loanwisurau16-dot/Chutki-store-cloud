@@ -371,6 +371,28 @@ class CloudflareStoreRepository(context: Context) : StoreDataSource {
             delay(FINANCE_POLL_MS)
         }
     }.distinctUntilChanged()
+    override fun observeStoreEarningsSummary(uid: String): Flow<StoreEarningsSummary?> = flow {
+        emit(null)
+        while (true) {
+            val totals = runCatching { api.getEarnings().optJSONObject("totals") }.getOrNull()
+            if (totals != null) {
+                emit(
+                    StoreEarningsSummary(
+                        deliveredOrderCount = totals.optInt("deliveredOrderCount", 0).coerceAtLeast(0),
+                        grossRevenue = totals.optLong("grossAmountPaise", 0L).coerceAtLeast(0L) / 100.0,
+                        totalCommission = totals.optLong("commissionAmountPaise", 0L).coerceAtLeast(0L) / 100.0,
+                        storeEarning = totals.optLong("storeEarningPaise", 0L).coerceAtLeast(0L) / 100.0,
+                        paidPayout = totals.optLong("payoutPaidPaise", 0L).coerceAtLeast(0L) / 100.0,
+                        payoutReserved = totals.optLong("payoutReservedPaise", 0L).coerceAtLeast(0L) / 100.0,
+                        availableBalance = totals.optLong("availablePaise", 0L).coerceAtLeast(0L) / 100.0,
+                        ledgerRowsReturned = totals.optInt("ledgerRowsReturned", 0).coerceAtLeast(0),
+                        ledgerRowsLimit = totals.optInt("ledgerRowsLimit", 500).coerceAtLeast(1)
+                    )
+                )
+            }
+            delay(FINANCE_POLL_MS)
+        }
+    }.distinctUntilChanged()
     override fun observeAllEarningsLedger(): Flow<Map<String, OrderEarningsLedgerEntry>> = flow { emit(emptyMap()) }
     override fun observeStorePayouts(uid: String): Flow<List<StorePayout>> = flow {
         while (true) {
