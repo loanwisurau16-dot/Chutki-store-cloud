@@ -78,7 +78,7 @@ class StoreSettlementRevenueGuardTest {
         val report = EarningsCalculator.buildStoreReports(listOf(pending), emptyMap()).single()
 
         assertEquals(0, summary.deliveredOrderCount)
-        assertEquals(0.0, summary.deliveredSales, 0.001)
+        assertEquals(0.0, summary.totalSalesDelivered, 0.001)
         assertEquals(0.0, summary.deliveredStoreIncome, 0.001)
         assertEquals(0, report.activeOrders)
         assertEquals(0.0, report.grossSales, 0.001)
