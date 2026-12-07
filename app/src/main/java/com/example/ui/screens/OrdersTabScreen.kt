@@ -6,6 +6,8 @@ import android.content.Context
 import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -33,6 +35,7 @@ import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.Print
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.ShoppingBasket
 import androidx.compose.material.icons.filled.Verified
@@ -41,6 +44,8 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -110,6 +115,43 @@ fun OrdersTabScreen(
     var rejectTargetOrder by remember { mutableStateOf<StoreOrder?>(null) }
     var highRiskConfirmTarget by remember { mutableStateOf<Pair<StoreOrder, OrderRiskAssessment>?>(null) }
     var reissuePickupTarget by remember { mutableStateOf<StoreOrder?>(null) }
+    var searchQuery by remember { mutableStateOf("") }
+    var selectedStatus by remember { mutableStateOf("ALL") }
+    val statusFilters = listOf(
+        "ALL" to "All",
+        "PLACED" to "New",
+        "CONFIRMED" to "Accepted",
+        "PREPARING" to "Packing",
+        "READY_FOR_PICKUP" to "Ready",
+        "PICKED_UP" to "Picked up",
+        "OUT_FOR_DELIVERY" to "Out for delivery"
+    )
+    val filteredOrders = remember(activeOrders, searchQuery, selectedStatus) {
+        val query = searchQuery.trim().lowercase(Locale.ROOT)
+        activeOrders.filter { order ->
+            val status = order.status.trim().uppercase(Locale.ROOT)
+            val matchesStatus = selectedStatus == "ALL" ||
+                status == selectedStatus ||
+                (selectedStatus == "PICKED_UP" && status == "OUT_FOR_DELIVERY") ||
+                (selectedStatus == "PREPARING" && status == "PACKING")
+            val searchableText = buildString {
+                append(order.orderId).append(' ')
+                append(order.batchGroupId).append(' ')
+                append(order.customerUid).append(' ')
+                append(order.phone).append(' ')
+                append(order.address).append(' ')
+                append(order.status).append(' ')
+                append(order.paymentMode).append(' ')
+                append(order.paymentStatus).append(' ')
+                append(order.deliveryUid).append(' ')
+                append(order.riderName).append(' ')
+                append(order.riderPhone).append(' ')
+                append(order.pickupOtp).append(' ')
+                append(order.items.joinToString(" ") { it.name })
+            }.lowercase(Locale.ROOT)
+            matchesStatus && (query.isBlank() || searchableText.contains(query))
+        }
+    }
 
     reissuePickupTarget?.let { target ->
         AlertDialog(
@@ -236,7 +278,42 @@ fun OrdersTabScreen(
             }
         }
 
-        if (activeOrders.isEmpty()) {
+        item(span = { GridItemSpan(maxLineSpan) }) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                OutlinedTextField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    modifier = Modifier.fillMaxWidth().testTag("store_orders_search_input"),
+                    singleLine = true,
+                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = TextMuted) },
+                    placeholder = { Text("Search order ID, customer phone, Rider, address or item...") },
+                    shape = RoundedCornerShape(12.dp)
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    statusFilters.forEach { (value, label) ->
+                        FilterChip(
+                            selected = selectedStatus == value,
+                            onClick = { selectedStatus = value },
+                            label = { Text(label, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
+                        )
+                    }
+                }
+                Text(
+                    text = "Showing ${filteredOrders.size} of ${activeOrders.size} active orders",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = TextMuted
+                )
+            }
+        }
+
+        if (filteredOrders.isEmpty()) {
             item(span = { GridItemSpan(maxLineSpan) }) {
                 Surface(
                     color = BgCard,
@@ -267,13 +344,13 @@ fun OrdersTabScreen(
                             )
                         }
                         Text(
-                            text = "No Active Orders",
+                            text = if (activeOrders.isEmpty()) "No Active Orders" else "No Matching Orders",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.ExtraBold,
                             color = TextMain
                         )
                         Text(
-                            text = "New incoming grocery orders will ring and appear here automatically.",
+                            text = if (activeOrders.isEmpty()) "New incoming grocery orders will ring and appear here automatically." else "Try another order ID, phone number or status filter.",
                             style = MaterialTheme.typography.bodySmall,
                             color = TextMuted,
                             textAlign = TextAlign.Center
@@ -282,7 +359,7 @@ fun OrdersTabScreen(
                 }
             }
         } else {
-            items(activeOrders, key = { it.orderId }) { order ->
+            items(filteredOrders, key = { it.orderId }) { order ->
                 val risk = orderRiskAssessments[order.orderId] ?: OrderRiskAssessment(orderId = order.orderId)
                 OrderPackingCard(
                     order = order,
