@@ -420,13 +420,22 @@ class StoreViewModel(
             netShare = EarningsCalculator.round2(netShare)
             totalProfit = EarningsCalculator.round2(totalProfit)
 
-            val settled = EarningsCalculator.round2(
+            // Lifetime sales, commission and payout reservations come from the
+            // authoritative D1 aggregate; the loaded order list is intentionally recent-only.
+            bundle.earningsSummary?.let { summary ->
+                deliveredCount = summary.deliveredOrderCount
+                grossRevenue = summary.grossRevenue
+                totalChutkiCommission = summary.totalCommission
+                netShare = summary.storeEarning
+            }
+            val settled = bundle.earningsSummary?.paidPayout ?: EarningsCalculator.round2(
                 bundle.payouts.filter { it.status == "PAID" }.sumOf { it.amount }
             )
-            val pendingBalance = EarningsCalculator.calculateWithdrawableStoreBalance(
-                settledStoreEarnings = netShare,
-                payouts = bundle.payouts
-            )
+            val pendingBalance = bundle.earningsSummary?.availableBalance
+                ?: EarningsCalculator.calculateWithdrawableStoreBalance(
+                    settledStoreEarnings = netShare,
+                    payouts = bundle.payouts
+                )
             val storeReports = EarningsCalculator.buildStoreReports(
                 ledgerEntries = effectiveAllLedger.values.toList(),
                 storesById = bundle.allStores
