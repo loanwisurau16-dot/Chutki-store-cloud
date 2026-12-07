@@ -97,7 +97,6 @@ data class StoreUiState(
     val storeReports: List<StoreSummaryReport> = emptyList(),
     val payouts: List<StorePayout> = emptyList(),
     val earningsSummary: StoreEarningsSummary? = null,
-    val earningsSummary: StoreEarningsSummary? = null,
     val feedbacks: List<StoreFeedback> = emptyList(),
     val productSalesStats: Map<String, ProductSalesStat> = emptyMap(),
     val deliveredCount: Int = 0,
@@ -107,6 +106,10 @@ data class StoreUiState(
     val totalEstimatedProfit: Double = 0.0,
     val totalSettled: Double = 0.0,
     val pendingPayoutBalance: Double = 0.0,
+    val pendingCodOrderCount: Int = 0,
+    val pendingCodGrossRevenue: Double = 0.0,
+    val pendingCodCommission: Double = 0.0,
+    val pendingCodStoreShare: Double = 0.0,
     val activeToast: ToastMessage? = null,
     val pickupCodeNotices: List<StorePickupCodeNotice> = emptyList()
 )
@@ -433,6 +436,16 @@ class StoreViewModel(
             val settled = bundle.earningsSummary?.paidPayout ?: EarningsCalculator.round2(
                 bundle.payouts.filter { it.status == "PAID" }.sumOf { it.amount }
             )
+            var pendingCodCount = effectiveStoreLedger.values.count { it.ledgerStatus.equals("PENDING_PAYMENT", true) && (it.pendingPaymentReason == "COD_REMITTANCE_PENDING" || it.paymentStatus.equals("COD", true)) }
+            var pendingCodGross = effectiveStoreLedger.values.filter { it.pendingPaymentReason == "COD_REMITTANCE_PENDING" || (it.ledgerStatus.equals("PENDING_PAYMENT", true) && it.paymentStatus.equals("COD", true)) }.sumOf { it.pendingGrossAmount }
+            var pendingCodCommission = effectiveStoreLedger.values.filter { it.pendingPaymentReason == "COD_REMITTANCE_PENDING" || (it.ledgerStatus.equals("PENDING_PAYMENT", true) && it.paymentStatus.equals("COD", true)) }.sumOf { it.pendingCommissionAmount }
+            var pendingCodStoreShare = effectiveStoreLedger.values.filter { it.pendingPaymentReason == "COD_REMITTANCE_PENDING" || (it.ledgerStatus.equals("PENDING_PAYMENT", true) && it.paymentStatus.equals("COD", true)) }.sumOf { it.pendingStoreEarning }
+            bundle.earningsSummary?.let { summary ->
+                pendingCodCount = summary.pendingCodOrderCount
+                pendingCodGross = summary.pendingCodGrossRevenue
+                pendingCodCommission = summary.pendingCodCommission
+                pendingCodStoreShare = summary.pendingCodStoreShare
+            }
             val pendingBalance = bundle.earningsSummary?.availableBalance
                 ?: EarningsCalculator.calculateWithdrawableStoreBalance(
                     settledStoreEarnings = netShare,
@@ -480,7 +493,6 @@ class StoreViewModel(
                 storeReports = storeReports,
                 payouts = bundle.payouts,
                 earningsSummary = bundle.earningsSummary,
-                earningsSummary = bundle.earningsSummary,
                 feedbacks = bundle.feedbacks,
                 productSalesStats = salesStats,
                 deliveredCount = deliveredCount,
@@ -490,6 +502,10 @@ class StoreViewModel(
                 totalEstimatedProfit = totalProfit,
                 totalSettled = settled,
                 pendingPayoutBalance = pendingBalance,
+                pendingCodOrderCount = pendingCodCount,
+                pendingCodGrossRevenue = EarningsCalculator.round2(pendingCodGross),
+                pendingCodCommission = EarningsCalculator.round2(pendingCodCommission),
+                pendingCodStoreShare = EarningsCalculator.round2(pendingCodStoreShare),
                 activeToast = toast,
                 pickupCodeNotices = pickupCodeNotices
             )

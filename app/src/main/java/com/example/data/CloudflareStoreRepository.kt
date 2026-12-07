@@ -362,6 +362,10 @@ class CloudflareStoreRepository(context: Context) : StoreDataSource {
                         storeEarning = row.optLong("storeEarning") / 100.0,
                         commissionRuleSource = row.optString("commissionRuleSource", "GLOBAL"),
                         commissionDeducted = row.optBoolean("commissionDeducted"),
+                        pendingGrossAmount = row.optLong("pendingGrossAmount") / 100.0,
+                        pendingCommissionAmount = row.optLong("pendingCommissionAmount") / 100.0,
+                        pendingStoreEarning = row.optLong("pendingStoreEarning") / 100.0,
+                        pendingPaymentReason = row.optString("pendingPaymentReason"),
                         createdAt = parseTime(row.optString("createdAt")),
                         updatedAt = parseTime(row.optString("updatedAt"))
                     )
@@ -392,6 +396,10 @@ class CloudflareStoreRepository(context: Context) : StoreDataSource {
                         pendingPayoutCount = totals.optInt("payoutPendingCount", 0).coerceAtLeast(0),
                         rejectedPayoutCount = totals.optInt("payoutRejectedCount", 0).coerceAtLeast(0),
                         availableBalance = totals.optLong("availablePaise", 0L).coerceAtLeast(0L) / 100.0,
+                        pendingCodOrderCount = totals.optInt("pendingCodOrderCount", 0).coerceAtLeast(0),
+                        pendingCodGrossRevenue = totals.optLong("pendingCodGrossAmountPaise", 0L).coerceAtLeast(0L) / 100.0,
+                        pendingCodCommission = totals.optLong("pendingCodCommissionAmountPaise", 0L).coerceAtLeast(0L) / 100.0,
+                        pendingCodStoreShare = totals.optLong("pendingCodStoreEarningPaise", 0L).coerceAtLeast(0L) / 100.0,
                         ledgerRowsReturned = totals.optInt("ledgerRowsReturned", 0).coerceAtLeast(0),
                         ledgerRowsLimit = totals.optInt("ledgerRowsLimit", 500).coerceAtLeast(1)
                     )

@@ -151,6 +151,10 @@ fun PartnerConsoleScaffold(
             adminSettings = state.adminSettings,
             orderLedgerEntries = state.orderLedgerEntries,
             payouts = state.payouts,
+            pendingCodOrderCount = state.pendingCodOrderCount,
+            pendingCodGrossRevenue = state.pendingCodGrossRevenue,
+            pendingCodCommission = state.pendingCodCommission,
+            pendingCodStoreShare = state.pendingCodStoreShare,
             onRequestPayout = { viewModel.requestPayout() },
             onOpenWalletPayouts = {
                 viewModel.closeEarningsDashboard()
@@ -415,6 +419,10 @@ fun PartnerConsoleScaffold(
                                         adminSettings = state.adminSettings,
                                         orderLedgerEntries = state.orderLedgerEntries,
                                         payouts = state.payouts,
+                                        pendingCodOrderCount = state.pendingCodOrderCount,
+                                        pendingCodGrossRevenue = state.pendingCodGrossRevenue,
+                                        pendingCodCommission = state.pendingCodCommission,
+                                        pendingCodStoreShare = state.pendingCodStoreShare,
                                         onRequestPayout = { viewModel.requestPayout() },
                                         onOpenWalletPayouts = { reportsSubTab = 1 },
                                         onBack = null
@@ -433,6 +441,10 @@ fun PartnerConsoleScaffold(
                                         payouts = state.payouts,
                                         allOrders = state.allOrders,
                                         orderLedgerEntries = state.orderLedgerEntries,
+                                        pendingCodOrderCount = state.pendingCodOrderCount,
+                                        pendingCodGrossRevenue = state.pendingCodGrossRevenue,
+                                        pendingCodCommission = state.pendingCodCommission,
+                                        pendingCodStoreShare = state.pendingCodStoreShare,
                                         onRequestPayout = { viewModel.requestPayout() },
                                         onToast = { msg, kind -> viewModel.showToast(msg, kind) }
                                     )

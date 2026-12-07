@@ -45,6 +45,10 @@ class StoreSettlementRevenueGuardTest {
         assertEquals(0.0, ledger.commissionAmount, 0.001)
         assertEquals(0.0, ledger.storeEarning, 0.001)
         assertEquals(0.0, ledger.estimatedProfit, 0.001)
+        assertEquals(200.0, ledger.pendingGrossAmount, 0.001)
+        assertEquals(10.0, ledger.pendingCommissionAmount, 0.001)
+        assertEquals(190.0, ledger.pendingStoreEarning, 0.001)
+        assertEquals("COD_REMITTANCE_PENDING", ledger.pendingPaymentReason)
     }
 
     @Test
@@ -80,6 +84,11 @@ class StoreSettlementRevenueGuardTest {
         assertEquals(0, summary.deliveredOrderCount)
         assertEquals(0.0, summary.totalSalesDelivered, 0.001)
         assertEquals(0.0, summary.deliveredStoreIncome, 0.001)
+        assertEquals(1, summary.pendingCodOrderCount)
+        assertEquals(200.0, summary.pendingCodGrossRevenue, 0.001)
+        assertEquals(10.0, summary.pendingCodCommission, 0.001)
+        assertEquals(190.0, summary.pendingCodStoreShare, 0.001)
+        assertEquals(0.0, summary.withdrawableBalance, 0.001)
         assertEquals(0, report.activeOrders)
         assertEquals(0.0, report.grossSales, 0.001)
         assertTrue(EarningsCalculator.filterLedgerEntries(listOf(pending), LedgerFilterOption.DELIVERED).isNotEmpty())

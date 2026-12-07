@@ -162,6 +162,10 @@ data class StoreEarningsSummary(
     val pendingPayoutCount: Int = 0,
     val rejectedPayoutCount: Int = 0,
     val availableBalance: Double = 0.0,
+    val pendingCodOrderCount: Int = 0,
+    val pendingCodGrossRevenue: Double = 0.0,
+    val pendingCodCommission: Double = 0.0,
+    val pendingCodStoreShare: Double = 0.0,
     val ledgerRowsReturned: Int = 0,
     val ledgerRowsLimit: Int = 500
 )
@@ -183,6 +187,10 @@ data class OrderEarningsLedgerEntry(
     val reversedStoreEarning: Double = 0.0,
     val commissionRuleSource: String = CommissionRuleSource.GLOBAL.name,
     val commissionDeducted: Boolean = false,
+    val pendingGrossAmount: Double = 0.0,
+    val pendingCommissionAmount: Double = 0.0,
+    val pendingStoreEarning: Double = 0.0,
+    val pendingPaymentReason: String = "",
     val reversalReason: String = "",
     val createdAt: Long = 0L,
     val updatedAt: Long = 0L,
