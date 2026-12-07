@@ -12,11 +12,13 @@ import com.example.model.OrderEarningsLedgerEntry
 import com.example.model.OrderItem
 import com.example.model.ProductItem
 import com.example.model.StoreFeedback
+import com.example.model.StoreEarningsSummary
 import com.example.model.StoreOrder
 import com.example.model.StorePayout
 import com.example.model.StoreProfile
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.flowOf
 
 interface StoreDataSource {
     val authUidFlow: Flow<String?>
@@ -58,6 +60,7 @@ interface StoreDataSource {
     fun observeAdminSettings(): Flow<AdminSettings>
     fun observeCommissionRules(): Flow<CommissionRules>
     fun observeStoreEarningsLedger(uid: String): Flow<Map<String, OrderEarningsLedgerEntry>>
+    fun observeStoreEarningsSummary(uid: String): Flow<StoreEarningsSummary?> = flowOf(null)
     fun observeAllEarningsLedger(): Flow<Map<String, OrderEarningsLedgerEntry>>
     fun observeStorePayouts(uid: String): Flow<List<StorePayout>>
     fun observeStoreFeedbacks(uid: String): Flow<List<StoreFeedback>>
