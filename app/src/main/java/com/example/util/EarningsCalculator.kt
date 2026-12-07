@@ -264,6 +264,16 @@ object EarningsCalculator {
         return statusUpper == "CANCELLED" || statusUpper == "REFUNDED" || payUpper == "REFUNDED"
     }
 
+    /** Delivered revenue is withdrawable only after the payment has actually settled. */
+    fun isOrderPaymentSettled(order: StoreOrder): Boolean =
+        order.paymentStatus.trim().uppercase(Locale.US) in setOf("PAID", "VERIFIED", "COMPLETED")
+
+    /** Shared eligibility rule for Store revenue, commission, profit and payout previews. */
+    fun isRevenueEligible(order: StoreOrder): Boolean =
+        order.status.trim().equals("DELIVERED", ignoreCase = true) &&
+            !isOrderReversed(order) &&
+            isOrderPaymentSettled(order)
+
     /**
      * Builds or updates a per-order earnings ledger entry.
      *
@@ -281,6 +291,8 @@ object EarningsCalculator {
         nowMillis: Long = System.currentTimeMillis()
     ): OrderEarningsLedgerEntry {
         val reversed = isOrderReversed(order)
+        val deliveredPendingPayment = order.status.trim().equals("DELIVERED", ignoreCase = true) &&
+            !isOrderPaymentSettled(order)
 
         if (existingEntry != null && existingEntry.commissionDeducted) {
             if (reversed) {
@@ -320,9 +332,25 @@ object EarningsCalculator {
                     updatedAt = nowMillis
                 )
             }
+            if (deliveredPendingPayment) {
+                return existingEntry.copy(
+                    orderStatus = order.status,
+                    paymentStatus = order.paymentStatus,
+                    ledgerStatus = "PENDING_PAYMENT",
+                    grossAmount = 0.0,
+                    commissionAmount = 0.0,
+                    storeEarning = 0.0,
+                    estimatedProfit = 0.0,
+                    commissionDeducted = false,
+                    storeName = existingEntry.storeName.ifBlank { storeName }
+                )
+            }
             return existingEntry.copy(
                 orderStatus = order.status,
                 paymentStatus = order.paymentStatus,
+                ledgerStatus = if (order.status.trim().equals("DELIVERED", ignoreCase = true) &&
+                    existingEntry.ledgerStatus.equals("PENDING_PAYMENT", ignoreCase = true)
+                ) "ACTIVE" else existingEntry.ledgerStatus,
                 storeName = existingEntry.storeName.ifBlank { storeName }
             )
         }
@@ -433,17 +461,17 @@ object EarningsCalculator {
                 storeName = storeName,
                 orderStatus = order.status,
                 paymentStatus = order.paymentStatus,
-                ledgerStatus = "ACTIVE",
-                grossAmount = grossBd.toDouble(),
+                ledgerStatus = if (deliveredPendingPayment) "PENDING_PAYMENT" else "ACTIVE",
+                grossAmount = if (deliveredPendingPayment) 0.0 else grossBd.toDouble(),
                 commissionPercentage = effectiveCommPct,
-                commissionAmount = totalCommBd.toDouble(),
-                storeEarning = storeEarningBd.toDouble(),
-                purchaseCostTotal = totalCostBd.toDouble(),
-                estimatedProfit = estimatedProfitBd.toDouble(),
+                commissionAmount = if (deliveredPendingPayment) 0.0 else totalCommBd.toDouble(),
+                storeEarning = if (deliveredPendingPayment) 0.0 else storeEarningBd.toDouble(),
+                purchaseCostTotal = if (deliveredPendingPayment) 0.0 else totalCostBd.toDouble(),
+                estimatedProfit = if (deliveredPendingPayment) 0.0 else estimatedProfitBd.toDouble(),
                 reversedCommissionAmount = 0.0,
                 reversedStoreEarning = 0.0,
                 commissionRuleSource = dominantSource.name,
-                commissionDeducted = true,
+                commissionDeducted = !deliveredPendingPayment,
                 createdAt = createdTs,
                 updatedAt = nowMillis
             )
@@ -467,7 +495,9 @@ object EarningsCalculator {
                 val resolvedName = storesById[storeId]?.name?.takeIf { it.isNotBlank() }
                     ?: entries.firstNotNullOfOrNull { it.storeName.takeIf(String::isNotBlank) }
                     ?: "Store ${storeId.takeLast(6)}"
-                val activeEntries = entries.filter { it.ledgerStatus != "REVERSED" }
+                val activeEntries = entries.filter {
+                    it.ledgerStatus != "REVERSED" && it.ledgerStatus != "PENDING_PAYMENT"
+                }
                 val reversedCount = entries.count { it.ledgerStatus == "REVERSED" }
                 StoreSummaryReport(
                     storeId = storeId,
@@ -540,7 +570,10 @@ object EarningsCalculator {
                 val src = CommissionRuleSource.fromWire(entry.commissionRuleSource)
                 sourceCounts[src] = (sourceCounts[src] ?: 0) + 1
 
-                if (entry.orderStatus.equals("DELIVERED", ignoreCase = true)) {
+                if (entry.ledgerStatus.equals("PENDING_PAYMENT", ignoreCase = true)) {
+                    // Delivered COD/unverified orders remain visible in the ledger,
+                    // but cannot inflate settled Store revenue or withdrawable earnings.
+                } else if (entry.orderStatus.equals("DELIVERED", ignoreCase = true)) {
                     deliveredCount++
                     deliveredSales = deliveredSales.add(BigDecimal.valueOf(entry.grossAmount))
                     deliveredComm = deliveredComm.add(BigDecimal.valueOf(entry.commissionAmount))
