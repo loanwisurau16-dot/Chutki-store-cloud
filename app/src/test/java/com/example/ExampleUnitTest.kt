@@ -280,6 +280,7 @@ class ExampleUnitTest {
             orderId = "ord_1001",
             restaurantId = "store_1",
             status = "DELIVERED",
+            paymentStatus = "PAID",
             subtotalAmount = 200.0,
             items = listOf(OrderItem(itemId = "p1", name = "Basmati Rice", qty = 1, price = 200.0))
         )
