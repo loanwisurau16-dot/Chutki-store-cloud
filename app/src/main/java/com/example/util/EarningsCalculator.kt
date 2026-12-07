@@ -538,6 +538,23 @@ object EarningsCalculator {
         }
     }
 
+    /** Paid and in-flight Store payouts all reserve the same earned balance. */
+    fun calculateWithdrawableStoreBalance(
+        settledStoreEarnings: Double,
+        payouts: List<StorePayout>
+    ): Double {
+        val safeEarnings = settledStoreEarnings.takeIf { it.isFinite() }?.coerceAtLeast(0.0) ?: 0.0
+        val reserved = payouts.asSequence()
+            .filter {
+                it.status.trim().uppercase(Locale.US) in
+                    setOf("PENDING", "APPROVED", "PROCESSING", "PAID")
+            }
+            .sumOf { payout ->
+                payout.amount.takeIf { it.isFinite() && it > 0.0 } ?: 0.0
+            }
+        return round2((safeEarnings - reserved).coerceAtLeast(0.0))
+    }
+
     fun summarizeStoreDashboard(
         ledgerEntries: List<OrderEarningsLedgerEntry>,
         payouts: List<StorePayout>
