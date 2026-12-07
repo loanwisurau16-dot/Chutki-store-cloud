@@ -21,6 +21,7 @@ import com.example.model.StoreOrder
 import com.example.model.StorePayout
 import com.example.model.StoreProfile
 import com.example.model.StoreSummaryReport
+import com.example.model.StoreEarningsSummary
 import com.example.model.ToastKind
 import com.example.model.ToastMessage
 import com.example.util.EarningsCalculator
@@ -152,6 +153,7 @@ class StoreViewModel(
         val adminSettings: AdminSettings,
         val commissionRules: CommissionRules,
         val storeLedger: Map<String, OrderEarningsLedgerEntry>,
+        val earningsSummary: StoreEarningsSummary?,
         val payouts: List<StorePayout>,
         val feedbacks: List<StoreFeedback>,
         val allStores: Map<String, StoreProfile>,
@@ -190,7 +192,7 @@ class StoreViewModel(
                 Triple(stores, allOrders, allLedger)
             }
 
-            combine(coreLeft, coreRight, adminOverlay) { left, right, adminData ->
+            combine(coreLeft, coreRight, adminOverlay, repo.observeStoreEarningsSummary(uid)) { left, right, adminData, earningsSummary ->
                 @Suppress("UNCHECKED_CAST")
                 StoreRealtimeBundle(
                     uid = uid,
@@ -202,6 +204,7 @@ class StoreViewModel(
                     adminSettings = right[0] as AdminSettings,
                     commissionRules = right[1] as CommissionRules,
                     storeLedger = right[2] as Map<String, OrderEarningsLedgerEntry>,
+                    earningsSummary = earningsSummary,
                     payouts = right[3] as List<StorePayout>,
                     feedbacks = right[4] as List<StoreFeedback>,
                     allStores = adminData.first,
