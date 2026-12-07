@@ -70,6 +70,7 @@ import com.example.model.SecurityShieldConfig
 import com.example.model.StoreOrder
 import com.example.model.StoreProfile
 import com.example.ui.components.PartnerBadge
+import com.example.ui.components.StoreSearchFilterBar
 import com.example.ui.components.partnerFieldColors
 import com.example.ui.theme.BgCard
 import com.example.ui.theme.BgDark
@@ -109,12 +110,32 @@ fun SecurityShieldScreen(
 
     var scannerInput by remember { mutableStateOf("") }
     var scanResult by remember { mutableStateOf<PhishingScanResult?>(null) }
+    var flaggedSearch by remember { mutableStateOf("") }
+    var flaggedFilter by remember { mutableStateOf("ALL") }
 
     val flaggedOrders = remember(orders, riskAssessments) {
         orders.mapNotNull { order ->
             val assessment = riskAssessments[order.orderId] ?: return@mapNotNull null
             if (assessment.level != OrderRiskLevel.LOW) order to assessment else null
         }.sortedByDescending { it.second.score }
+    }
+
+    val filteredFlaggedOrders = remember(flaggedOrders, flaggedSearch, flaggedFilter) {
+        val query = flaggedSearch.trim().lowercase()
+        flaggedOrders.filter { (order, assessment) ->
+            val matchesLevel = flaggedFilter == "ALL" || assessment.level.name == flaggedFilter
+            val searchable = buildString {
+                append(order.orderId).append(' ')
+                append(order.customerUid).append(' ')
+                append(order.phone).append(' ')
+                append(order.address).append(' ')
+                append(order.restaurantId).append(' ')
+                append(assessment.level.name).append(' ')
+                append(assessment.score).append(' ')
+                append(assessment.reasons.joinToString(" "))
+            }.lowercase()
+            matchesLevel && (query.isBlank() || searchable.contains(query))
+        }
     }
 
     Column(
@@ -265,6 +286,24 @@ fun SecurityShieldScreen(
                 }
             }
 
+            item {
+                StoreSearchFilterBar(
+                    searchValue = flaggedSearch,
+                    onSearchChange = { flaggedSearch = it },
+                    searchPlaceholder = "Search order ID, customer phone, address or risk reason...",
+                    selectedFilter = flaggedFilter,
+                    onFilterChange = { flaggedFilter = it },
+                    filterOptions = listOf(
+                        "ALL" to "All risk levels",
+                        "CRITICAL" to "Critical",
+                        "HIGH" to "High",
+                        "MEDIUM" to "Medium"
+                    ),
+                    modifier = Modifier.widthIn(max = 880.dp),
+                    testTag = "security_flagged_orders"
+                )
+            }
+
             if (flaggedOrders.isEmpty()) {
                 item {
                     Surface(
@@ -304,17 +343,27 @@ fun SecurityShieldScreen(
                     }
                 }
             } else {
-                items(
-                    items = flaggedOrders,
-                    key = { "flagged_${it.first.orderId}" }
-                ) { (order, assessment) ->
-                    FlaggedOrderRiskCard(
-                        order = order,
-                        assessment = assessment,
-                        onMarkSafe = { onMarkOrderSafe(order.orderId) },
-                        onReportSpam = { onReportSpamOrder(order, assessment) },
-                        modifier = Modifier.widthIn(max = 880.dp)
-                    )
+                if (filteredFlaggedOrders.isEmpty()) {
+                    item {
+                        Text(
+                            text = "No flagged orders match this search or risk filter.",
+                            color = TextMuted,
+                            modifier = Modifier.widthIn(max = 880.dp).fillMaxWidth()
+                        )
+                    }
+                } else {
+                    items(
+                        items = filteredFlaggedOrders,
+                        key = { "flagged_${it.first.orderId}" }
+                    ) { (order, assessment) ->
+                        FlaggedOrderRiskCard(
+                            order = order,
+                            assessment = assessment,
+                            onMarkSafe = { onMarkOrderSafe(order.orderId) },
+                            onReportSpam = { onReportSpamOrder(order, assessment) },
+                            modifier = Modifier.widthIn(max = 880.dp)
+                        )
+                    }
                 }
             }
         }
