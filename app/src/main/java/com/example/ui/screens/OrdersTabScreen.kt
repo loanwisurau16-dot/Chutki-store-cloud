@@ -6,8 +6,6 @@ import android.content.Context
 import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -44,7 +42,8 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -117,6 +116,7 @@ fun OrdersTabScreen(
     var reissuePickupTarget by remember { mutableStateOf<StoreOrder?>(null) }
     var searchQuery by remember { mutableStateOf("") }
     var selectedStatus by remember { mutableStateOf("ALL") }
+    var statusMenuExpanded by remember { mutableStateOf(false) }
     val statusFilters = listOf(
         "ALL" to "All",
         "PLACED" to "New",
@@ -270,7 +270,7 @@ fun OrdersTabScreen(
                 }
                 if (activeOrders.isNotEmpty()) {
                     PartnerBadge(
-                        text = "${activeOrders.size} Active",
+                        text = "${filteredOrders.size}/${activeOrders.size} Active",
                         containerColor = EmeraldPrimary.copy(alpha = 0.14f),
                         contentColor = EmeraldPrimary
                     )
@@ -279,37 +279,43 @@ fun OrdersTabScreen(
         }
 
         item(span = { GridItemSpan(maxLineSpan) }) {
-            Column(
+            Row(
                 modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 OutlinedTextField(
                     value = searchQuery,
                     onValueChange = { searchQuery = it },
-                    modifier = Modifier.fillMaxWidth().testTag("store_orders_search_input"),
+                    modifier = Modifier.weight(1f).height(52.dp).testTag("store_orders_search_input"),
                     singleLine = true,
                     leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = TextMuted) },
-                    placeholder = { Text("Search order ID, customer phone, Rider, address or item...") },
+                    placeholder = { Text("Search order, Rider, phone, address...", fontSize = 11.sp) },
                     shape = RoundedCornerShape(12.dp)
                 )
-                Row(
-                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    statusFilters.forEach { (value, label) ->
-                        FilterChip(
-                            selected = selectedStatus == value,
-                            onClick = { selectedStatus = value },
-                            label = { Text(label, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
-                        )
+                Box {
+                    OutlinedButton(
+                        onClick = { statusMenuExpanded = true },
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                        modifier = Modifier.height(52.dp).testTag("store_orders_filter_button")
+                    ) {
+                        Text(statusFilters.firstOrNull { it.first == selectedStatus }?.second ?: "All", fontSize = 12.sp)
+                    }
+                    DropdownMenu(
+                        expanded = statusMenuExpanded,
+                        onDismissRequest = { statusMenuExpanded = false }
+                    ) {
+                        statusFilters.forEach { (value, label) ->
+                            DropdownMenuItem(
+                                text = { Text(label) },
+                                onClick = {
+                                    selectedStatus = value
+                                    statusMenuExpanded = false
+                                }
+                            )
+                        }
                     }
                 }
-                Text(
-                    text = "Showing ${filteredOrders.size} of ${activeOrders.size} active orders",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = TextMuted
-                )
             }
         }
 
