@@ -7,6 +7,7 @@ import com.example.model.OrderEarningsLedgerEntry
 import com.example.model.ProductItem
 import com.example.model.StoreOrder
 import com.example.model.StorePayout
+import com.example.model.StoreEarningsSummary
 import com.example.model.StoreProfile
 import com.example.model.StoreSummaryReport
 import java.math.BigDecimal
@@ -65,6 +66,7 @@ data class EarningsDashboardSummary(
     val totalSalesAllActive: Double = 0.0,
     val deliveredOrderCount: Int = 0,
     val inProgressOrderCount: Int = 0,
+    val pendingPaymentOrderCount: Int = 0,
     val activeOrderCount: Int = 0,
     val reversedOrderCount: Int = 0,
     val totalOrderCount: Int = 0,
@@ -674,6 +676,56 @@ object EarningsCalculator {
             storeSharePercent = storeSharePct,
             ruleSourceBreakdown = sourceCounts,
             sortedLedgerEntries = sorted
+        )
+    }
+
+    /**
+     * Overlays authoritative lifetime D1 financial totals onto the recent order ledger view.
+     * Product-cost profit remains recent-only because historic unit-cost snapshots are not
+     * currently stored server-side; the UI must label that metric as an estimate.
+     */
+    fun applyLifetimeStoreTotals(
+        recent: EarningsDashboardSummary,
+        lifetime: StoreEarningsSummary
+    ): EarningsDashboardSummary {
+        val recentInProgressSales = max(0.0, recent.totalSalesAllActive - recent.totalSalesDelivered)
+        val recentInProgressCommission = max(0.0, recent.totalActiveCommission - recent.deliveredCommissionDeducted)
+        val pendingPayout = max(0.0, lifetime.payoutReserved - lifetime.paidPayout)
+        val totalActiveSales = round2(lifetime.grossRevenue + recentInProgressSales)
+        val totalActiveCommission = round2(lifetime.totalCommission + recentInProgressCommission)
+        val totalActiveStoreIncome = round2(lifetime.storeEarning + recent.inProgressStoreIncome)
+        val averageOrderValue = if (lifetime.deliveredOrderCount > 0) {
+            round2(lifetime.grossRevenue / lifetime.deliveredOrderCount)
+        } else 0.0
+        val effectiveCommissionPercent = if (lifetime.grossRevenue > 0.0) {
+            round2(lifetime.totalCommission / lifetime.grossRevenue * 100.0).coerceIn(0.0, 100.0)
+        } else 0.0
+
+        return recent.copy(
+            deliveredStoreIncome = round2(lifetime.storeEarning),
+            deliveredCommissionDeducted = round2(lifetime.totalCommission),
+            paidPayoutTotal = round2(lifetime.paidPayout),
+            paidPayoutCount = lifetime.paidPayoutCount,
+            requestedPendingPayoutTotal = round2(pendingPayout),
+            requestedPendingPayoutCount = lifetime.pendingPayoutCount,
+            rejectedPayoutCount = lifetime.rejectedPayoutCount,
+            withdrawableBalance = round2(lifetime.availableBalance),
+            totalSalesDelivered = round2(lifetime.grossRevenue),
+            totalSalesAllActive = totalActiveSales,
+            deliveredOrderCount = lifetime.deliveredOrderCount,
+            inProgressOrderCount = lifetime.inProgressOrderCount,
+            pendingPaymentOrderCount = lifetime.pendingPaymentOrderCount,
+            activeOrderCount = lifetime.deliveredOrderCount + lifetime.inProgressOrderCount +
+                lifetime.pendingPaymentOrderCount,
+            reversedOrderCount = lifetime.reversedOrderCount,
+            totalOrderCount = lifetime.totalOrderCount,
+            averageOrderValue = averageOrderValue,
+            totalActiveStoreIncome = totalActiveStoreIncome,
+            totalActiveCommission = totalActiveCommission,
+            effectiveCommissionPercent = effectiveCommissionPercent,
+            storeSharePercent = if (totalActiveSales > 0.0) {
+                round2(100.0 - totalActiveCommission / totalActiveSales * 100.0).coerceIn(0.0, 100.0)
+            } else 0.0
         )
     }
 
