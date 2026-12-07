@@ -106,4 +106,35 @@ class StoreSettlementRevenueGuardTest {
         assertEquals(200.0, settled.grossAmount, 0.001)
         assertTrue(settled.storeEarning > 0.0)
     }
+    @Test
+    fun withdrawableBalanceReservesPaidPendingApprovedAndProcessingPayouts() {
+        val payouts = listOf(
+            com.example.model.StorePayout(amount = 20.0, status = "PAID"),
+            com.example.model.StorePayout(amount = 30.0, status = "PENDING"),
+            com.example.model.StorePayout(amount = 10.0, status = "APPROVED"),
+            com.example.model.StorePayout(amount = 5.0, status = "PROCESSING"),
+            com.example.model.StorePayout(amount = 50.0, status = "REJECTED")
+        )
+
+        assertEquals(
+            35.0,
+            EarningsCalculator.calculateWithdrawableStoreBalance(100.0, payouts),
+            0.001
+        )
+    }
+
+    @Test
+    fun withdrawableBalanceNeverGoesBelowZero() {
+        val payouts = listOf(
+            com.example.model.StorePayout(amount = 90.0, status = "PAID"),
+            com.example.model.StorePayout(amount = 40.0, status = "PENDING")
+        )
+
+        assertEquals(
+            0.0,
+            EarningsCalculator.calculateWithdrawableStoreBalance(100.0, payouts),
+            0.001
+        )
+    }
+
 }
