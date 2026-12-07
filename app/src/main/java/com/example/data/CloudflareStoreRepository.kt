@@ -241,7 +241,7 @@ class CloudflareStoreRepository(context: Context) : StoreDataSource {
                         pickupOtp = o.optString("pickup_code"),
                         status = o.optString("status").uppercase(),
                         paymentMode = o.optString("payment_method").uppercase(),
-                        paymentStatus = o.optString("payment_status"),
+                        paymentStatus = normalizeStorePaymentStatus(o.optString("payment_status")),
                         address = o.optString("customer_address"),
                         phone = o.optString("customer_phone"),
                         subtotalAmount = o.optLong("subtotal_paise") / 100.0,
