@@ -150,6 +150,16 @@ class StoreViewModel(
         .map { session -> if (session.isFullyAuthenticated) session.uid else null }
         .distinctUntilChanged()
 
+    // One shared five-second D1 order poll feeds both the dashboard and KOT alerts.
+    // This avoids issuing a second full orders request just for the alert observer.
+    private val storeOrdersFlow = verifiedUidFlow.flatMapLatest { uid ->
+        if (uid == null) flowOf(emptyList()) else repo.observeStoreOrders(uid)
+    }.shareIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        replay = 1
+    )
+
     private data class StoreRealtimeBundle(
         val uid: String,
         val profile: StoreProfile,
@@ -175,7 +185,7 @@ class StoreViewModel(
         } else {
             val coreLeft = combine(
                 repo.observeStoreProfile(uid),
-                repo.observeStoreOrders(uid),
+                storeOrdersFlow,
                 repo.observeStoreProducts(uid),
                 repo.observeDeliveryRiders(),
                 repo.observeCustomers()
@@ -306,9 +316,8 @@ class StoreViewModel(
     private val baseUiState: StateFlow<StoreUiState> = combine(
         storeBundleFlow,
         repo.authSessionFlow,
-        uiRiskFlow,
-        _pickupCodeNotices
-    ) { bundle, authSession, risk, pickupCodeNotices ->
+        uiRiskFlow
+    ) { bundle, authSession, risk ->
 
         if (bundle == null || !authSession.isFullyAuthenticated) {
             val storePendingApproval = authSession.isFullyAuthenticated && authSession.pendingStoreApproval
@@ -494,8 +503,7 @@ class StoreViewModel(
                 pendingCodOrderCount = pendingCodCount,
                 pendingCodGrossRevenue = EarningsCalculator.round2(pendingCodGross),
                 pendingCodCommission = EarningsCalculator.round2(pendingCodCommission),
-                pendingCodStoreShare = EarningsCalculator.round2(pendingCodStoreShare),
-                pickupCodeNotices = pickupCodeNotices
+                pendingCodStoreShare = EarningsCalculator.round2(pendingCodStoreShare)
             )
         }
     // Order-risk scoring, global ledger aggregation and report derivation can be
@@ -512,8 +520,9 @@ class StoreViewModel(
         baseUiState,
         uiControlFlow,
         _toast,
+        _pickupCodeNotices,
         _inventoryOptimisticPatches
-    ) { state, controls, toast, patches ->
+    ) { state, controls, toast, pickupCodeNotices, patches ->
         val withInventory = if (patches.isEmpty() || state.products.isEmpty()) state
         else state.copy(products = state.products.map { product ->
             val patch = patches[product.itemId] ?: return@map product
@@ -537,7 +546,8 @@ class StoreViewModel(
             authLockoutSeconds = controls.authLockoutSeconds,
             soundEnabled = controls.sound,
             productSearchQuery = controls.search,
-            activeToast = toast
+            activeToast = toast,
+            pickupCodeNotices = if (withInventory.isAuthenticated && withInventory.storeProfile.approved) pickupCodeNotices else emptyList()
         )
     }.stateIn(
         scope = viewModelScope,
@@ -562,9 +572,10 @@ class StoreViewModel(
         // a slower profile/finance endpoint is still loading the full Store dashboard.
         // API-level short-lived cache coalesces overlapping reads with the dashboard stream.
         viewModelScope.launch {
-            verifiedUidFlow.flatMapLatest { uid ->
-                if (uid == null) emptyFlow() else repo.observeIncomingKotOrders(uid)
-            }.collect { incomingOrder ->
+            storeOrdersFlow
+                .map { orders -> orders.firstOrNull { it.status in setOf("PLACED", "CONFIRMED") } }
+                .filterNotNull()
+                .collect { incomingOrder ->
                 onIncomingKotOrder(incomingOrder)
             }
         }
