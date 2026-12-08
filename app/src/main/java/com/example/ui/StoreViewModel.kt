@@ -340,13 +340,13 @@ class StoreViewModel(
                     order = order,
                     allOrders = bundle.orders,
                     customers = bundle.customers,
-                    config = controls.securityConfig,
-                    safeMarkedOrderIds = controls.safeMarkedOrderIds
+                    config = risk.securityConfig,
+                    safeMarkedOrderIds = risk.safeMarkedOrderIds
                 )
             }
             val posture = SecurityGuard.evaluateMerchantPosture(
                 profile = bundle.profile,
-                config = controls.securityConfig,
+                config = risk.securityConfig,
                 assessments = riskAssessments,
                 activeOrders = activeOrders,
                 cachedRuntimeTamper = risk.runtimeTamper
