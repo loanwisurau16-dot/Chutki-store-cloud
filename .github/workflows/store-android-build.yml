@@ -176,6 +176,23 @@ jobs:
           console.log('Store checkout-group identity and one-Rider-trip display: PASS');
           NODE
 
+      - name: Verify Store startup work is shared and off the main thread
+        shell: bash
+        run: |
+          node <<'NODE'
+          const fs = require('fs');
+          const source = fs.readFileSync('app/src/main/java/com/example/ui/StoreViewModel.kt', 'utf8');
+          if (!source.includes('started = SharingStarted.WhileSubscribed(5_000)') || !source.includes('replay = 1')) {
+            throw new Error('Store dashboard D1 bundle must be shared across subscribers');
+          }
+          if (!source.includes('flowOn(Dispatchers.Default)')) {
+            throw new Error('Store risk/ledger/report calculations must run off the Android main thread');
+          }
+          if (!source.includes('repo.observeIncomingKotOrders(uid)')) {
+            throw new Error('Dedicated low-latency KOT observer must remain active');
+          }
+          console.log('Store shared D1 bundle, background calculations and low-latency KOT alerts: PASS');
+          NODE
       - name: Run Store unit tests
         run: gradle --no-daemon :app:testDebugUnitTest
       - name: Upload Store unit test report
