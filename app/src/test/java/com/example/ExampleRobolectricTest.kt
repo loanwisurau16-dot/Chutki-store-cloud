@@ -417,6 +417,12 @@ class ExampleRobolectricTest {
         }
         composeTestRule.waitForIdle()
 
+        // Wait until the dedicated KOT collector is subscribed before emitting.
+        // MutableSharedFlow has no replay, so emitting before subscription drops the event.
+        composeTestRule.waitUntil(timeoutMillis = 5_000) {
+            incomingKotFlow.subscriptionCount.value > 0
+        }
+
         // Navigate away to Products tab before new order arrives
         viewModel.selectTab(PartnerTab.MENU)
 
