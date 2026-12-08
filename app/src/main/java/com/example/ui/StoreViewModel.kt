@@ -306,8 +306,9 @@ class StoreViewModel(
     private val baseUiState: StateFlow<StoreUiState> = combine(
         storeBundleFlow,
         repo.authSessionFlow,
-        uiRiskFlow
-    ) { bundle, authSession, risk ->
+        uiRiskFlow,
+        _pickupCodeNotices
+    ) { bundle, authSession, risk, pickupCodeNotices ->
 
         if (bundle == null || !authSession.isFullyAuthenticated) {
             val storePendingApproval = authSession.isFullyAuthenticated && authSession.pendingStoreApproval
@@ -511,9 +512,8 @@ class StoreViewModel(
         baseUiState,
         uiControlFlow,
         _toast,
-        _pickupCodeNotices,
         _inventoryOptimisticPatches
-    ) { state, controls, toast, pickupCodeNotices, patches ->
+    ) { state, controls, toast, patches ->
         val withInventory = if (patches.isEmpty() || state.products.isEmpty()) state
         else state.copy(products = state.products.map { product ->
             val patch = patches[product.itemId] ?: return@map product
@@ -531,14 +531,13 @@ class StoreViewModel(
             authSuccessMessage = controls.successMsg,
             resendVerificationCooldownSeconds = controls.resendCooldownSeconds,
             selectedTab = controls.tab,
-            showAdminCommissionHub = withInventory.isAuthenticated && controls.showAdminHub,
-            showEarningsDashboard = withInventory.isAuthenticated && controls.showEarningsDashboard,
-            showSecurityShield = withInventory.isAuthenticated && controls.showSecurityShield,
+            showAdminCommissionHub = withInventory.isAuthenticated && withInventory.storeProfile.approved && controls.showAdminHub,
+            showEarningsDashboard = withInventory.isAuthenticated && withInventory.storeProfile.approved && controls.showEarningsDashboard,
+            showSecurityShield = withInventory.isAuthenticated && withInventory.storeProfile.approved && controls.showSecurityShield,
             authLockoutSeconds = controls.authLockoutSeconds,
             soundEnabled = controls.sound,
             productSearchQuery = controls.search,
-            activeToast = toast,
-            pickupCodeNotices = pickupCodeNotices
+            activeToast = toast
         )
     }.stateIn(
         scope = viewModelScope,
