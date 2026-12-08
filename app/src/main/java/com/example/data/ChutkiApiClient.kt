@@ -150,7 +150,7 @@ class ChutkiApiClient(context: Context) {
     suspend fun getStoreProfile(): JSONObject = get("/api/store/profile")
 
     suspend fun updateStoreProfile(payload: JSONObject): JSONObject =
-        put("/api/store/profile", payload)
+        put("/api/store/profile", payload).also { invalidateReadCache("/api/store/profile") }
 
     suspend fun getOrders(): JSONObject = get("/api/store/orders")
 
@@ -168,6 +168,7 @@ class ChutkiApiClient(context: Context) {
 
     suspend fun setStoreOpen(isOpen: Boolean): JSONObject =
         post("/api/store/open-status", JSONObject().put("is_open", isOpen))
+            .also { invalidateReadCache("/api/store/profile") }
 
     suspend fun markOrderReady(orderId: String): JSONObject =
         post("/api/store/orders/ready-for-pickup", JSONObject().put("order_id", orderId))
@@ -283,6 +284,7 @@ class ChutkiApiClient(context: Context) {
         val ttlMs = when (path) {
             "/api/store/orders" -> ORDERS_READ_CACHE_TTL_MS
             "/api/store/security-context" -> SECURITY_CONTEXT_READ_CACHE_TTL_MS
+            "/api/store/profile" -> STORE_PROFILE_READ_CACHE_TTL_MS
             else -> 0L
         }
         if (ttlMs == 0L) return@withContext request("GET", path)
@@ -451,6 +453,7 @@ class ChutkiApiClient(context: Context) {
         private const val EARNINGS_CACHE_TTL_MS = 5_000L
         private const val ORDERS_READ_CACHE_TTL_MS = 1_500L
         private const val SECURITY_CONTEXT_READ_CACHE_TTL_MS = 1_500L
+        private const val STORE_PROFILE_READ_CACHE_TTL_MS = 2_500L
     }
 }
 
