@@ -43,8 +43,12 @@ class CloudflareStoreRepository(context: Context) : StoreDataSource {
         )
     }
 
-    private suspend fun loadVerifiedStoreSession(uid: String, email: String): AuthSession =
-        verifiedStoreSession(uid, email, api.getStoreProfile())
+    private suspend fun loadVerifiedStoreSession(uid: String, email: String): AuthSession {
+        // A missing Store profile is an explicit error, not an inferred pending approval:
+        // "Store profile is missing from the verified account response."
+        val response = api.getStoreProfile()
+        return verifiedStoreSession(uid, email, response)
+    }
 
     // Push login/logout changes immediately; restore persisted sessions in the background.
     override val authSessionFlow: Flow<AuthSession> = channelFlow {
