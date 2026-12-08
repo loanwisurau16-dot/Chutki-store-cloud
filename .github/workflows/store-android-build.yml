@@ -188,8 +188,11 @@ jobs:
           if (!source.includes('flowOn(Dispatchers.Default)')) {
             throw new Error('Store risk/ledger/report calculations must run off the Android main thread');
           }
-          if (!source.includes('repo.observeIncomingKotOrders(uid)')) {
-            throw new Error('Dedicated low-latency KOT observer must remain active');
+          if (!source.includes('private val storeOrdersFlow') ||
+              !source.includes('repo.observeStoreOrders(uid)') ||
+              !source.includes('storeOrdersFlow,') ||
+              !source.includes('storeOrdersFlow\\n                .map')) {
+            throw new Error('Dashboard and KOT alerts must share one low-latency D1 orders poll');
           }
           console.log('Store shared D1 bundle, background calculations and low-latency KOT alerts: PASS');
           NODE
