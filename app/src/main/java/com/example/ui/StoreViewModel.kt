@@ -259,6 +259,12 @@ class StoreViewModel(
         val runtimeTamper: Pair<Boolean, List<String>>
     )
 
+    private data class UiRiskBundle(
+        val securityConfig: SecurityShieldConfig,
+        val safeMarkedOrderIds: Set<String>,
+        val runtimeTamper: Pair<Boolean, List<String>>
+    )
+
     private val uiControlFlow = combine(
         combine(_selectedTab, _showAdminCommissionHub, _showEarningsDashboard, _showSecurityShield, _soundEnabled) { tab, showHub, showEarnings, showShield, sound ->
             listOf(tab, showHub, showEarnings, showShield, sound)
@@ -289,21 +295,19 @@ class StoreViewModel(
         )
     }
 
+    private val uiRiskFlow = combine(
+        _securityConfig,
+        _safeMarkedOrderIds,
+        _runtimeTamperState
+    ) { securityConfig, safeMarkedOrderIds, runtimeTamper ->
+        UiRiskBundle(securityConfig, safeMarkedOrderIds, runtimeTamper)
+    }
+
     private val baseUiState: StateFlow<StoreUiState> = combine(
         storeBundleFlow,
         repo.authSessionFlow,
-        uiControlFlow,
-        _toast,
-        _pickupCodeNotices
-    ) { bundle, authSession, controls, toast, pickupCodeNotices ->
-        val tab = controls.tab
-        val showAdminHub = controls.showAdminHub
-        val showEarningsDash = controls.showEarningsDashboard
-        val showShield = controls.showSecurityShield
-        val sound = controls.sound
-        val search = controls.search
-        val loading = controls.loading
-        val err = controls.err
+        uiRiskFlow
+    ) { bundle, authSession, risk ->
 
         if (bundle == null || !authSession.isFullyAuthenticated) {
             val storePendingApproval = authSession.isFullyAuthenticated && authSession.pendingStoreApproval
@@ -316,20 +320,9 @@ class StoreViewModel(
                     suspended = authSession.storeSuspended,
                     adminNote = authSession.storeAdminNote
                 ) else StoreProfile(),
-                authLoading = loading,
-                authError = err,
-                authSuccessMessage = controls.successMsg,
                 pendingEmailVerification = authSession.requiresEmailVerification,
                 verificationEmail = authSession.email,
-                resendVerificationCooldownSeconds = controls.resendCooldownSeconds,
-                authLockoutSeconds = controls.authLockoutSeconds,
-                selectedTab = tab,
-                showAdminCommissionHub = false,
-                showEarningsDashboard = false,
-                showSecurityShield = false,
-                soundEnabled = sound,
-                securityConfig = controls.securityConfig,
-                activeToast = toast,
+                securityConfig = risk.securityConfig,
                 pickupCodeNotices = emptyList()
             )
         } else {
@@ -356,7 +349,7 @@ class StoreViewModel(
                 config = controls.securityConfig,
                 assessments = riskAssessments,
                 activeOrders = activeOrders,
-                cachedRuntimeTamper = controls.runtimeTamper
+                cachedRuntimeTamper = risk.runtimeTamper
             )
 
             // Build deterministic store order ledger preserving historical entries and reversing cancelled/refunded
@@ -466,23 +459,12 @@ class StoreViewModel(
                 isAuthenticated = true,
                 uid = bundle.uid,
                 authEmail = authSession.email,
-                authLoading = loading,
-                authError = err,
-                authSuccessMessage = controls.successMsg,
                 pendingEmailVerification = false,
                 verificationEmail = authSession.email,
-                resendVerificationCooldownSeconds = controls.resendCooldownSeconds,
-                selectedTab = tab,
-                showAdminCommissionHub = showAdminHub,
-                showEarningsDashboard = showEarningsDash,
-                showSecurityShield = showShield,
-                authLockoutSeconds = controls.authLockoutSeconds,
-                soundEnabled = sound,
-                productSearchQuery = search,
-                securityConfig = controls.securityConfig,
+                securityConfig = risk.securityConfig,
                 orderRiskAssessments = riskAssessments,
                 securityPosture = posture,
-                safeMarkedOrderIds = controls.safeMarkedOrderIds,
+                safeMarkedOrderIds = risk.safeMarkedOrderIds,
                 storeProfile = bundle.profile,
                 allOrders = bundle.orders,
                 activeOrders = activeOrders,
@@ -512,7 +494,6 @@ class StoreViewModel(
                 pendingCodGrossRevenue = EarningsCalculator.round2(pendingCodGross),
                 pendingCodCommission = EarningsCalculator.round2(pendingCodCommission),
                 pendingCodStoreShare = EarningsCalculator.round2(pendingCodStoreShare),
-                activeToast = toast,
                 pickupCodeNotices = pickupCodeNotices
             )
         }
@@ -524,9 +505,16 @@ class StoreViewModel(
         initialValue = StoreUiState()
     )
 
-    // Render inventory changes locally immediately, then reconcile them with the next D1 poll.
-    val uiState: StateFlow<StoreUiState> = combine(baseUiState, _inventoryOptimisticPatches) { state, patches ->
-        if (patches.isEmpty() || state.products.isEmpty()) state
+    // Keep fast-changing UI controls out of the expensive D1/risk/ledger projection.
+    // Tab switches, KOT toasts, search and dialogs should never trigger a full dashboard rebuild.
+    val uiState: StateFlow<StoreUiState> = combine(
+        baseUiState,
+        uiControlFlow,
+        _toast,
+        _pickupCodeNotices,
+        _inventoryOptimisticPatches
+    ) { state, controls, toast, pickupCodeNotices, patches ->
+        val withInventory = if (patches.isEmpty() || state.products.isEmpty()) state
         else state.copy(products = state.products.map { product ->
             val patch = patches[product.itemId] ?: return@map product
             val stock = patch.stockQty ?: product.stockQty
@@ -537,6 +525,21 @@ class StoreViewModel(
                 serverInStock = if (stock == null) product.serverInStock else available && stock > 0
             )
         })
+        withInventory.copy(
+            authLoading = controls.loading,
+            authError = controls.err,
+            authSuccessMessage = controls.successMsg,
+            resendVerificationCooldownSeconds = controls.resendCooldownSeconds,
+            selectedTab = controls.tab,
+            showAdminCommissionHub = withInventory.isAuthenticated && controls.showAdminHub,
+            showEarningsDashboard = withInventory.isAuthenticated && controls.showEarningsDashboard,
+            showSecurityShield = withInventory.isAuthenticated && controls.showSecurityShield,
+            authLockoutSeconds = controls.authLockoutSeconds,
+            soundEnabled = controls.sound,
+            productSearchQuery = controls.search,
+            activeToast = toast,
+            pickupCodeNotices = pickupCodeNotices
+        )
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),
