@@ -36,6 +36,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
@@ -234,7 +236,11 @@ class StoreViewModel(
             }
             if (remaining != current) _inventoryOptimisticPatches.value = remaining
         }
-    }
+    }.shareIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        replay = 1
+    )
 
     private data class UiControlBundle(
         val tab: PartnerTab,
@@ -510,7 +516,9 @@ class StoreViewModel(
                 pickupCodeNotices = pickupCodeNotices
             )
         }
-    }.stateIn(
+    // Order-risk scoring, global ledger aggregation and report derivation can be
+    // CPU-heavy for a busy store. Keep that work off the Android main thread.
+    }.flowOn(Dispatchers.Default).stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),
         initialValue = StoreUiState()
@@ -548,13 +556,11 @@ class StoreViewModel(
             }
         }
 
-        // Cloudflare D1 polling for incoming KOT orders:
-        // fires an immediate sound chime + visual KOT toast notification on arrival.
+        // Reuse the same shared order stream as the main Store snapshot.
+        // A second cold observeStoreOrders flow doubled the initial and periodic D1 reads.
         viewModelScope.launch {
-            verifiedUidFlow.flatMapLatest { uid ->
-                if (uid == null) emptyFlow() else repo.observeIncomingKotOrders(uid)
-            }.collect { incomingOrder ->
-                onIncomingKotOrder(incomingOrder)
+            storeBundleFlow.collect { bundle ->
+                bundle?.orders?.forEach { order -> onIncomingKotOrder(order) }
             }
         }
 
