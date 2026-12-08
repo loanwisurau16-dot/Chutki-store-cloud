@@ -447,6 +447,10 @@ class ExampleRobolectricTest {
 
         // Tapping the KOT toast banner jumps back to Orders tab
         composeTestRule.onNodeWithTag("kot_toast_banner").performClick()
+        // The derived UI state is computed on Dispatchers.Default so Compose observes it asynchronously.
+        composeTestRule.waitUntil(timeoutMillis = 5_000) {
+            viewModel.uiState.value.selectedTab == PartnerTab.ORDERS
+        }
         assertEquals(PartnerTab.ORDERS, viewModel.uiState.value.selectedTab)
 
         // Muting sound suppresses chime on next KOT order while still showing visual toast
