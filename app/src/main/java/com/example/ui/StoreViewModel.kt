@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.StoreDataSource
 import com.example.model.AdminSettings
+import com.example.model.AuthSession
 import com.example.model.CommissionRuleSource
 import com.example.model.CommissionRules
 import com.example.model.CustomerRecord
@@ -42,6 +43,7 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -146,7 +148,15 @@ class StoreViewModel(
     private val alertedKotOrderIds = mutableSetOf<String>()
     private var failedLoginAttempts = 0
 
-    private val verifiedUidFlow = repo.authSessionFlow
+    // authSessionFlow performs a network-backed session restore. Share it once:
+    // separate collectors must not start duplicate /me + Store-profile verification loops.
+    private val authSessionState = repo.authSessionFlow.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = AuthSession()
+    )
+
+    private val verifiedUidFlow = authSessionState
         .map { session -> if (session.isFullyAuthenticated) session.uid else null }
         .distinctUntilChanged()
 
@@ -184,20 +194,35 @@ class StoreViewModel(
             flowOf(null)
         } else {
             val coreLeft = combine(
-                repo.observeStoreProfile(uid),
+                repo.observeStoreProfile(uid).onStart {
+                    // Approval has already been checked by the session restore. Render the
+                    // first screen from that verified snapshot while the richer profile loads.
+                    val session = authSessionState.value
+                    val approved = session.isFullyAuthenticated &&
+                        !session.pendingStoreApproval &&
+                        session.storeStatus.equals("active", ignoreCase = true) &&
+                        !session.storeSuspended
+                    emit(StoreProfile(
+                        name = session.storeName,
+                        approved = approved,
+                        status = session.storeStatus,
+                        suspended = session.storeSuspended,
+                        adminNote = session.storeAdminNote
+                    ))
+                },
                 storeOrdersFlow,
                 repo.observeStoreProducts(uid),
-                repo.observeDeliveryRiders(),
-                repo.observeCustomers()
+                repo.observeDeliveryRiders().onStart { emit(emptyMap()) },
+                repo.observeCustomers().onStart { emit(emptyMap()) }
             ) { profile, orders, products, riders, customers ->
                 listOf(profile, orders, products, riders, customers)
             }
             val coreRight = combine(
-                repo.observeAdminSettings(),
-                repo.observeCommissionRules(),
-                repo.observeStoreEarningsLedger(uid),
-                repo.observeStorePayouts(uid),
-                repo.observeStoreFeedbacks(uid)
+                repo.observeAdminSettings().onStart { emit(AdminSettings()) },
+                repo.observeCommissionRules().onStart { emit(CommissionRules()) },
+                repo.observeStoreEarningsLedger(uid).onStart { emit(emptyMap()) },
+                repo.observeStorePayouts(uid).onStart { emit(emptyList()) },
+                repo.observeStoreFeedbacks(uid).onStart { emit(emptyList()) }
             ) { admin, commRules, storeLedger, payouts, feedbacks ->
                 listOf(admin, commRules, storeLedger, payouts, feedbacks)
             }
@@ -315,7 +340,7 @@ class StoreViewModel(
 
     private val baseUiState: StateFlow<StoreUiState> = combine(
         storeBundleFlow,
-        repo.authSessionFlow,
+        authSessionState,
         uiRiskFlow
     ) { bundle, authSession, risk ->
 

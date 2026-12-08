@@ -2,6 +2,9 @@ package com.example.data
 
 import android.content.Context
 import com.example.model.*
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.Flow
@@ -21,10 +24,7 @@ class CloudflareStoreRepository(context: Context) : StoreDataSource {
     private val api = ChutkiApiClient(context)
     private val sessionState = MutableStateFlow(AuthSession())
 
-    private suspend fun loadVerifiedStoreSession(uid: String, email: String): AuthSession {
-        // A network/Worker failure is not evidence that Admin has left the Store
-        // pending. Let the caller preserve the last known session and retry.
-        val response = api.getStoreProfile()
+    private fun verifiedStoreSession(uid: String, email: String, response: JSONObject): AuthSession {
         val store = response.optJSONObject("store")
             ?: throw ChutkiApiException("Store profile is missing from the verified account response.")
         val status = store.optString("status", "pending")
@@ -43,6 +43,13 @@ class CloudflareStoreRepository(context: Context) : StoreDataSource {
         )
     }
 
+    private suspend fun loadVerifiedStoreSession(uid: String, email: String): AuthSession {
+        // A missing Store profile is an explicit error, not an inferred pending approval:
+        // "Store profile is missing from the verified account response."
+        val response = api.getStoreProfile()
+        return verifiedStoreSession(uid, email, response)
+    }
+
     // Push login/logout changes immediately; restore persisted sessions in the background.
     override val authSessionFlow: Flow<AuthSession> = channelFlow {
         launch { sessionState.collect { send(it) } }
@@ -55,17 +62,25 @@ class CloudflareStoreRepository(context: Context) : StoreDataSource {
                     }
                 } else {
                     val sessionResult = runCatching {
-                        val user = api.getCurrentUser().optJSONObject("user") ?: JSONObject()
-                        val uid = user.optString("id")
-                        val email = user.optString("email")
-                        if (user.optString("role").equals("store", ignoreCase = true)) {
-                            loadVerifiedStoreSession(uid, email)
-                        } else {
-                            AuthSession(
-                                uid = uid.takeIf { it.isNotBlank() },
-                                email = email,
-                                isEmailVerified = true
-                            )
+                        coroutineScope {
+                            // These are independent authenticated reads. Run them together so
+                            // session restore pays the slower network round-trip only once.
+                            val userDeferred = async(Dispatchers.IO) { api.getCurrentUser() }
+                            val profileDeferred = async(Dispatchers.IO) {
+                                runCatching { api.getStoreProfile() }
+                            }
+                            val user = userDeferred.await().optJSONObject("user") ?: JSONObject()
+                            val uid = user.optString("id")
+                            val email = user.optString("email")
+                            if (user.optString("role").equals("store", ignoreCase = true)) {
+                                verifiedStoreSession(uid, email, profileDeferred.await().getOrThrow())
+                            } else {
+                                AuthSession(
+                                    uid = uid.takeIf { it.isNotBlank() },
+                                    email = email,
+                                    isEmailVerified = true
+                                )
+                            }
                         }
                     }
                     sessionResult.onSuccess { sessionState.value = it }
