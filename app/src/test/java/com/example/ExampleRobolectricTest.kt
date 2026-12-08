@@ -429,6 +429,11 @@ class ExampleRobolectricTest {
             items = listOf(OrderItem(name = "Atta 5kg", qty = 1, price = 320.0))
         )
         assertTrue(incomingKotFlow.tryEmit(newOrder))
+        // KOT delivery is immediate, while the derived UI snapshot is intentionally
+        // calculated on Dispatchers.Default. Wait for both observable effects.
+        composeTestRule.waitUntil(timeoutMillis = 5_000) {
+            chimeCount == 1 && viewModel.uiState.value.activeToast != null
+        }
         composeTestRule.waitForIdle()
 
         val activeToast = viewModel.uiState.value.activeToast
