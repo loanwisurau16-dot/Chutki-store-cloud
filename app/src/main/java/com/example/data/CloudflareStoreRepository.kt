@@ -7,6 +7,8 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.channelFlow
@@ -23,6 +25,44 @@ import org.json.JSONObject
 class CloudflareStoreRepository(context: Context) : StoreDataSource {
     private val api = ChutkiApiClient(context)
     private val sessionState = MutableStateFlow(AuthSession())
+
+    // Multiple dashboard observers consume the same Worker snapshot. Coalesce
+    // their simultaneous startup polls so Riders+Customers share one security
+    // request and Admin settings+commission+ledger+summary share one earnings
+    // request instead of issuing six duplicate calls.
+    private val securityContextMutex = Mutex()
+    private var securityContextCache: JSONObject? = null
+    private var securityContextCachedAtMs: Long = 0L
+
+    private val earningsMutex = Mutex()
+    private var earningsCache: JSONObject? = null
+    private var earningsCachedAtMs: Long = 0L
+
+    private suspend fun getCachedSecurityContext(): JSONObject = securityContextMutex.withLock {
+        val now = System.currentTimeMillis()
+        val cached = securityContextCache
+        if (cached != null && now - securityContextCachedAtMs in 0..STARTUP_POLL_DEDUPE_MS) {
+            cached
+        } else {
+            api.getSecurityContext().also {
+                securityContextCache = it
+                securityContextCachedAtMs = System.currentTimeMillis()
+            }
+        }
+    }
+
+    private suspend fun getCachedEarnings(): JSONObject = earningsMutex.withLock {
+        val now = System.currentTimeMillis()
+        val cached = earningsCache
+        if (cached != null && now - earningsCachedAtMs in 0..STARTUP_POLL_DEDUPE_MS) {
+            cached
+        } else {
+            api.getEarnings().also {
+                earningsCache = it
+                earningsCachedAtMs = System.currentTimeMillis()
+            }
+        }
+    }
 
     private fun verifiedStoreSession(uid: String, email: String, response: JSONObject): AuthSession {
         val store = response.optJSONObject("store")
@@ -311,7 +351,7 @@ class CloudflareStoreRepository(context: Context) : StoreDataSource {
 
     override fun observeDeliveryRiders(): Flow<Map<String, DeliveryRider>> = flow {
         while (true) {
-            val rows = runCatching { api.getSecurityContext().optJSONArray("riders") }.getOrNull()
+            val rows = runCatching { getCachedSecurityContext().optJSONArray("riders") }.getOrNull()
             if (rows != null) emit(buildMap {
                 if (rows != null) for (i in 0 until rows.length()) {
                     val row = rows.optJSONObject(i) ?: continue
@@ -330,7 +370,7 @@ class CloudflareStoreRepository(context: Context) : StoreDataSource {
     }.distinctUntilChanged()
     override fun observeCustomers(): Flow<Map<String, CustomerRecord>> = flow {
         while (true) {
-            val rows = runCatching { api.getSecurityContext().optJSONArray("customers") }.getOrNull()
+            val rows = runCatching { getCachedSecurityContext().optJSONArray("customers") }.getOrNull()
             if (rows != null) emit(buildMap {
                 if (rows != null) for (i in 0 until rows.length()) {
                     val row = rows.optJSONObject(i) ?: continue
@@ -343,21 +383,21 @@ class CloudflareStoreRepository(context: Context) : StoreDataSource {
     }.distinctUntilChanged()
     override fun observeAdminSettings(): Flow<AdminSettings> = flow {
         while (true) {
-            val rules = runCatching { api.getEarnings().optJSONObject("commissionRules") }.getOrNull()
+            val rules = runCatching { getCachedEarnings().optJSONObject("commissionRules") }.getOrNull()
             if (rules != null) emit(AdminSettings(commissionPercent = rules.optDouble("globalCommissionPercent", 5.0)))
             delay(FINANCE_POLL_MS)
         }
     }.distinctUntilChanged()
     override fun observeCommissionRules(): Flow<CommissionRules> = flow {
         while (true) {
-            val rules = runCatching { api.getEarnings().optJSONObject("commissionRules") }.getOrNull()
+            val rules = runCatching { getCachedEarnings().optJSONObject("commissionRules") }.getOrNull()
             if (rules != null) emit(CommissionRules(globalCommissionPercent = rules.optDouble("globalCommissionPercent", 5.0)))
             delay(FINANCE_POLL_MS)
         }
     }.distinctUntilChanged()
     override fun observeStoreEarningsLedger(uid: String): Flow<Map<String, OrderEarningsLedgerEntry>> = flow {
         while (true) {
-            val ledger = runCatching { api.getEarnings().optJSONArray("ledger") }.getOrNull()
+            val ledger = runCatching { getCachedEarnings().optJSONArray("ledger") }.getOrNull()
             if (ledger != null) emit(buildMap {
                 if (ledger != null) for (i in 0 until ledger.length()) {
                     val row = ledger.optJSONObject(i) ?: continue
@@ -390,7 +430,7 @@ class CloudflareStoreRepository(context: Context) : StoreDataSource {
     override fun observeStoreEarningsSummary(uid: String): Flow<StoreEarningsSummary?> = flow {
         emit(null)
         while (true) {
-            val totals = runCatching { api.getEarnings().optJSONObject("totals") }.getOrNull()
+            val totals = runCatching { getCachedEarnings().optJSONObject("totals") }.getOrNull()
             if (totals != null) {
                 emit(
                     StoreEarningsSummary(
@@ -604,5 +644,6 @@ class CloudflareStoreRepository(context: Context) : StoreDataSource {
         private const val FINANCE_POLL_MS = 60_000L
         private const val PAYOUT_POLL_MS = 30_000L
         private const val FEEDBACK_POLL_MS = 60_000L
+        private const val STARTUP_POLL_DEDUPE_MS = 10_000L
     }
 }
