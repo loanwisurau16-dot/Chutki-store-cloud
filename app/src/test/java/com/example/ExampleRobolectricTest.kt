@@ -56,6 +56,8 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -360,7 +362,9 @@ class ExampleRobolectricTest {
             override fun signOut() {}
             override fun observeStoreProfile(uid: String) = flowOf(StoreProfile(name = "Test Kirana"))
             override fun observeAllStores() = flowOf(emptyMap<String, StoreProfile>())
-            override fun observeStoreOrders(uid: String) = flowOf(emptyList<StoreOrder>())
+            // Dashboard and KOT alerts now share the same order stream.
+            override fun observeStoreOrders(uid: String): Flow<List<StoreOrder>> =
+                incomingKotFlow.map { listOf(it) }.onStart { emit(emptyList()) }
             override fun observeIncomingKotOrders(uid: String): Flow<StoreOrder> = incomingKotFlow
             override fun observeAllOrders() = flowOf(emptyList<StoreOrder>())
             override fun observeStoreProducts(uid: String) = flowOf(emptyList<ProductItem>())
@@ -417,6 +421,12 @@ class ExampleRobolectricTest {
         }
         composeTestRule.waitForIdle()
 
+        // Wait until the dedicated KOT collector is subscribed before emitting.
+        // MutableSharedFlow has no replay, so emitting before subscription drops the event.
+        composeTestRule.waitUntil(timeoutMillis = 5_000) {
+            incomingKotFlow.subscriptionCount.value > 0
+        }
+
         // Navigate away to Products tab before new order arrives
         viewModel.selectTab(PartnerTab.MENU)
 
@@ -429,6 +439,11 @@ class ExampleRobolectricTest {
             items = listOf(OrderItem(name = "Atta 5kg", qty = 1, price = 320.0))
         )
         assertTrue(incomingKotFlow.tryEmit(newOrder))
+        // KOT delivery is immediate, while the derived UI snapshot is intentionally
+        // calculated on Dispatchers.Default. Wait for both observable effects.
+        composeTestRule.waitUntil(timeoutMillis = 5_000) {
+            chimeCount == 1 && viewModel.uiState.value.activeToast != null
+        }
         composeTestRule.waitForIdle()
 
         val activeToast = viewModel.uiState.value.activeToast
@@ -447,6 +462,10 @@ class ExampleRobolectricTest {
 
         // Tapping the KOT toast banner jumps back to Orders tab
         composeTestRule.onNodeWithTag("kot_toast_banner").performClick()
+        // The derived UI state is computed on Dispatchers.Default so Compose observes it asynchronously.
+        composeTestRule.waitUntil(timeoutMillis = 5_000) {
+            viewModel.uiState.value.selectedTab == PartnerTab.ORDERS
+        }
         assertEquals(PartnerTab.ORDERS, viewModel.uiState.value.selectedTab)
 
         // Muting sound suppresses chime on next KOT order while still showing visual toast

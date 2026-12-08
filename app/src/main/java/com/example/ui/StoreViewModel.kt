@@ -35,7 +35,9 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.shareIn
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
@@ -148,6 +150,16 @@ class StoreViewModel(
         .map { session -> if (session.isFullyAuthenticated) session.uid else null }
         .distinctUntilChanged()
 
+    // One shared five-second D1 order poll feeds both the dashboard and KOT alerts.
+    // This avoids issuing a second full orders request just for the alert observer.
+    private val storeOrdersFlow = verifiedUidFlow.flatMapLatest { uid ->
+        if (uid == null) flowOf(emptyList()) else repo.observeStoreOrders(uid)
+    }.shareIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        replay = 1
+    )
+
     private data class StoreRealtimeBundle(
         val uid: String,
         val profile: StoreProfile,
@@ -173,7 +185,7 @@ class StoreViewModel(
         } else {
             val coreLeft = combine(
                 repo.observeStoreProfile(uid),
-                repo.observeStoreOrders(uid),
+                storeOrdersFlow,
                 repo.observeStoreProducts(uid),
                 repo.observeDeliveryRiders(),
                 repo.observeCustomers()
@@ -234,7 +246,11 @@ class StoreViewModel(
             }
             if (remaining != current) _inventoryOptimisticPatches.value = remaining
         }
-    }
+    }.shareIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        replay = 1
+    )
 
     private data class UiControlBundle(
         val tab: PartnerTab,
@@ -248,6 +264,12 @@ class StoreViewModel(
         val successMsg: String,
         val resendCooldownSeconds: Int,
         val authLockoutSeconds: Int,
+        val securityConfig: SecurityShieldConfig,
+        val safeMarkedOrderIds: Set<String>,
+        val runtimeTamper: Pair<Boolean, List<String>>
+    )
+
+    private data class UiRiskBundle(
         val securityConfig: SecurityShieldConfig,
         val safeMarkedOrderIds: Set<String>,
         val runtimeTamper: Pair<Boolean, List<String>>
@@ -283,21 +305,19 @@ class StoreViewModel(
         )
     }
 
+    private val uiRiskFlow = combine(
+        _securityConfig,
+        _safeMarkedOrderIds,
+        _runtimeTamperState
+    ) { securityConfig, safeMarkedOrderIds, runtimeTamper ->
+        UiRiskBundle(securityConfig, safeMarkedOrderIds, runtimeTamper)
+    }
+
     private val baseUiState: StateFlow<StoreUiState> = combine(
         storeBundleFlow,
         repo.authSessionFlow,
-        uiControlFlow,
-        _toast,
-        _pickupCodeNotices
-    ) { bundle, authSession, controls, toast, pickupCodeNotices ->
-        val tab = controls.tab
-        val showAdminHub = controls.showAdminHub
-        val showEarningsDash = controls.showEarningsDashboard
-        val showShield = controls.showSecurityShield
-        val sound = controls.sound
-        val search = controls.search
-        val loading = controls.loading
-        val err = controls.err
+        uiRiskFlow
+    ) { bundle, authSession, risk ->
 
         if (bundle == null || !authSession.isFullyAuthenticated) {
             val storePendingApproval = authSession.isFullyAuthenticated && authSession.pendingStoreApproval
@@ -310,20 +330,9 @@ class StoreViewModel(
                     suspended = authSession.storeSuspended,
                     adminNote = authSession.storeAdminNote
                 ) else StoreProfile(),
-                authLoading = loading,
-                authError = err,
-                authSuccessMessage = controls.successMsg,
                 pendingEmailVerification = authSession.requiresEmailVerification,
                 verificationEmail = authSession.email,
-                resendVerificationCooldownSeconds = controls.resendCooldownSeconds,
-                authLockoutSeconds = controls.authLockoutSeconds,
-                selectedTab = tab,
-                showAdminCommissionHub = false,
-                showEarningsDashboard = false,
-                showSecurityShield = false,
-                soundEnabled = sound,
-                securityConfig = controls.securityConfig,
-                activeToast = toast,
+                securityConfig = risk.securityConfig,
                 pickupCodeNotices = emptyList()
             )
         } else {
@@ -341,16 +350,16 @@ class StoreViewModel(
                     order = order,
                     allOrders = bundle.orders,
                     customers = bundle.customers,
-                    config = controls.securityConfig,
-                    safeMarkedOrderIds = controls.safeMarkedOrderIds
+                    config = risk.securityConfig,
+                    safeMarkedOrderIds = risk.safeMarkedOrderIds
                 )
             }
             val posture = SecurityGuard.evaluateMerchantPosture(
                 profile = bundle.profile,
-                config = controls.securityConfig,
+                config = risk.securityConfig,
                 assessments = riskAssessments,
                 activeOrders = activeOrders,
-                cachedRuntimeTamper = controls.runtimeTamper
+                cachedRuntimeTamper = risk.runtimeTamper
             )
 
             // Build deterministic store order ledger preserving historical entries and reversing cancelled/refunded
@@ -460,23 +469,12 @@ class StoreViewModel(
                 isAuthenticated = true,
                 uid = bundle.uid,
                 authEmail = authSession.email,
-                authLoading = loading,
-                authError = err,
-                authSuccessMessage = controls.successMsg,
                 pendingEmailVerification = false,
                 verificationEmail = authSession.email,
-                resendVerificationCooldownSeconds = controls.resendCooldownSeconds,
-                selectedTab = tab,
-                showAdminCommissionHub = showAdminHub,
-                showEarningsDashboard = showEarningsDash,
-                showSecurityShield = showShield,
-                authLockoutSeconds = controls.authLockoutSeconds,
-                soundEnabled = sound,
-                productSearchQuery = search,
-                securityConfig = controls.securityConfig,
+                securityConfig = risk.securityConfig,
                 orderRiskAssessments = riskAssessments,
                 securityPosture = posture,
-                safeMarkedOrderIds = controls.safeMarkedOrderIds,
+                safeMarkedOrderIds = risk.safeMarkedOrderIds,
                 storeProfile = bundle.profile,
                 allOrders = bundle.orders,
                 activeOrders = activeOrders,
@@ -505,20 +503,27 @@ class StoreViewModel(
                 pendingCodOrderCount = pendingCodCount,
                 pendingCodGrossRevenue = EarningsCalculator.round2(pendingCodGross),
                 pendingCodCommission = EarningsCalculator.round2(pendingCodCommission),
-                pendingCodStoreShare = EarningsCalculator.round2(pendingCodStoreShare),
-                activeToast = toast,
-                pickupCodeNotices = pickupCodeNotices
+                pendingCodStoreShare = EarningsCalculator.round2(pendingCodStoreShare)
             )
         }
-    }.stateIn(
+    // Order-risk scoring, global ledger aggregation and report derivation can be
+    // CPU-heavy for a busy store. Keep that work off the Android main thread.
+    }.flowOn(Dispatchers.Default).stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),
         initialValue = StoreUiState()
     )
 
-    // Render inventory changes locally immediately, then reconcile them with the next D1 poll.
-    val uiState: StateFlow<StoreUiState> = combine(baseUiState, _inventoryOptimisticPatches) { state, patches ->
-        if (patches.isEmpty() || state.products.isEmpty()) state
+    // Keep fast-changing UI controls out of the expensive D1/risk/ledger projection.
+    // Tab switches, KOT toasts, search and dialogs should never trigger a full dashboard rebuild.
+    val uiState: StateFlow<StoreUiState> = combine(
+        baseUiState,
+        uiControlFlow,
+        _toast,
+        _pickupCodeNotices,
+        _inventoryOptimisticPatches
+    ) { state, controls, toast, pickupCodeNotices, patches ->
+        val withInventory = if (patches.isEmpty() || state.products.isEmpty()) state
         else state.copy(products = state.products.map { product ->
             val patch = patches[product.itemId] ?: return@map product
             val stock = patch.stockQty ?: product.stockQty
@@ -529,6 +534,21 @@ class StoreViewModel(
                 serverInStock = if (stock == null) product.serverInStock else available && stock > 0
             )
         })
+        withInventory.copy(
+            authLoading = controls.loading,
+            authError = controls.err,
+            authSuccessMessage = controls.successMsg,
+            resendVerificationCooldownSeconds = controls.resendCooldownSeconds,
+            selectedTab = controls.tab,
+            showAdminCommissionHub = withInventory.isAuthenticated && withInventory.storeProfile.approved && controls.showAdminHub,
+            showEarningsDashboard = withInventory.isAuthenticated && withInventory.storeProfile.approved && controls.showEarningsDashboard,
+            showSecurityShield = withInventory.isAuthenticated && withInventory.storeProfile.approved && controls.showSecurityShield,
+            authLockoutSeconds = controls.authLockoutSeconds,
+            soundEnabled = controls.sound,
+            productSearchQuery = controls.search,
+            activeToast = toast,
+            pickupCodeNotices = if (withInventory.isAuthenticated && withInventory.storeProfile.approved) pickupCodeNotices else emptyList()
+        )
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),
@@ -548,12 +568,14 @@ class StoreViewModel(
             }
         }
 
-        // Cloudflare D1 polling for incoming KOT orders:
-        // fires an immediate sound chime + visual KOT toast notification on arrival.
+        // Dedicated lightweight order observer keeps KOT alerts responsive even if
+        // a slower profile/finance endpoint is still loading the full Store dashboard.
+        // API-level short-lived cache coalesces overlapping reads with the dashboard stream.
         viewModelScope.launch {
-            verifiedUidFlow.flatMapLatest { uid ->
-                if (uid == null) emptyFlow() else repo.observeIncomingKotOrders(uid)
-            }.collect { incomingOrder ->
+            storeOrdersFlow
+                .map { orders -> orders.firstOrNull { it.status in setOf("PLACED", "CONFIRMED") } }
+                .filterNotNull()
+                .collect { incomingOrder ->
                 onIncomingKotOrder(incomingOrder)
             }
         }
