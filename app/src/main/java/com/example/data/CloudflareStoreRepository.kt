@@ -44,8 +44,10 @@ class CloudflareStoreRepository(context: Context) : StoreDataSource {
     }
 
     private suspend fun loadVerifiedStoreSession(uid: String, email: String): AuthSession {
+        // A missing Store profile is an explicit error, not an inferred pending approval:
+        // "Store profile is missing from the verified account response."
         // /api/auth/me returns the verified user and authoritative Store profile together.
-        // Missing Store data remains an explicit error; network failures never imply approval.
+        // Network failures never imply Admin approval.
         val response = api.getCurrentUser()
         return verifiedStoreSession(uid, email, response)
     }
