@@ -191,7 +191,7 @@ jobs:
           if (!source.includes('private val storeOrdersFlow') ||
               !source.includes('repo.observeStoreOrders(uid)') ||
               !source.includes('storeOrdersFlow,') ||
-              !source.includes('storeOrdersFlow\\n                .map')) {
+              !source.includes('storeOrdersFlow\n                .map')) {
             throw new Error('Dashboard and KOT alerts must share one low-latency D1 orders poll');
           }
           console.log('Store shared D1 bundle, background calculations and low-latency KOT alerts: PASS');
