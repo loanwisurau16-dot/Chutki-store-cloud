@@ -163,7 +163,8 @@ class StoreViewModel(
     // One shared five-second D1 order poll feeds both the dashboard and KOT alerts.
     // This avoids issuing a second full orders request just for the alert observer.
     private val storeOrdersFlow = verifiedUidFlow.flatMapLatest { uid ->
-        if (uid == null) flowOf(emptyList()) else repo.observeStoreOrders(uid)
+        if (uid == null) flowOf(emptyList())
+        else repo.observeStoreOrders(uid).onStart { emit(emptyList()) }
     }.shareIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
@@ -211,7 +212,7 @@ class StoreViewModel(
                     ))
                 },
                 storeOrdersFlow,
-                repo.observeStoreProducts(uid),
+                repo.observeStoreProducts(uid).onStart { emit(emptyList()) },
                 repo.observeDeliveryRiders().onStart { emit(emptyMap()) },
                 repo.observeCustomers().onStart { emit(emptyMap()) }
             ) { profile, orders, products, riders, customers ->

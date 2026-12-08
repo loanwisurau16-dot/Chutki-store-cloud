@@ -46,7 +46,9 @@ class CloudflareStoreRepository(context: Context) : StoreDataSource {
     private suspend fun loadVerifiedStoreSession(uid: String, email: String): AuthSession {
         // A missing Store profile is an explicit error, not an inferred pending approval:
         // "Store profile is missing from the verified account response."
-        val response = api.getStoreProfile()
+        // /api/auth/me returns the verified user and authoritative Store profile together.
+        // Network failures never imply Admin approval.
+        val response = api.getCurrentUser()
         return verifiedStoreSession(uid, email, response)
     }
 
@@ -62,25 +64,20 @@ class CloudflareStoreRepository(context: Context) : StoreDataSource {
                     }
                 } else {
                     val sessionResult = runCatching {
-                        coroutineScope {
-                            // These are independent authenticated reads. Run them together so
-                            // session restore pays the slower network round-trip only once.
-                            val userDeferred = async(Dispatchers.IO) { api.getCurrentUser() }
-                            val profileDeferred = async(Dispatchers.IO) {
-                                runCatching { api.getStoreProfile() }
-                            }
-                            val user = userDeferred.await().optJSONObject("user") ?: JSONObject()
-                            val uid = user.optString("id")
-                            val email = user.optString("email")
-                            if (user.optString("role").equals("store", ignoreCase = true)) {
-                                verifiedStoreSession(uid, email, profileDeferred.await().getOrThrow())
-                            } else {
-                                AuthSession(
-                                    uid = uid.takeIf { it.isNotBlank() },
-                                    email = email,
-                                    isEmailVerified = true
-                                )
-                            }
+                        // /api/auth/me now includes the authoritative Store profile
+                        // so restoring one saved Store session needs a single network round-trip.
+                        val meResponse = api.getCurrentUser()
+                        val user = meResponse.optJSONObject("user") ?: JSONObject()
+                        val uid = user.optString("id")
+                        val email = user.optString("email")
+                        if (user.optString("role").equals("store", ignoreCase = true)) {
+                            verifiedStoreSession(uid, email, meResponse)
+                        } else {
+                            AuthSession(
+                                uid = uid.takeIf { it.isNotBlank() },
+                                email = email,
+                                isEmailVerified = true
+                            )
                         }
                     }
                     sessionResult.onSuccess { sessionState.value = it }
