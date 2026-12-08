@@ -556,11 +556,14 @@ class StoreViewModel(
             }
         }
 
-        // Reuse the same shared order stream as the main Store snapshot.
-        // A second cold observeStoreOrders flow doubled the initial and periodic D1 reads.
+        // Dedicated lightweight order observer keeps KOT alerts responsive even if
+        // a slower profile/finance endpoint is still loading the full Store dashboard.
+        // API-level short-lived cache coalesces overlapping reads with the dashboard stream.
         viewModelScope.launch {
-            storeBundleFlow.collect { bundle ->
-                bundle?.orders?.forEach { order -> onIncomingKotOrder(order) }
+            verifiedUidFlow.flatMapLatest { uid ->
+                if (uid == null) emptyFlow() else repo.observeIncomingKotOrders(uid)
+            }.collect { incomingOrder ->
+                onIncomingKotOrder(incomingOrder)
             }
         }
 
