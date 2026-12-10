@@ -160,7 +160,7 @@ class StoreViewModel(
         .map { session -> if (session.isFullyAuthenticated) session.uid else null }
         .distinctUntilChanged()
 
-    // One shared five-second D1 order poll feeds both the dashboard and KOT alerts.
+    // One shared two-second foreground D1 order poll feeds both the dashboard and KOT alerts.
     // This avoids issuing a second full orders request just for the alert observer.
     private val storeOrdersFlow = verifiedUidFlow.flatMapLatest { uid ->
         if (uid == null) flowOf(emptyList())
