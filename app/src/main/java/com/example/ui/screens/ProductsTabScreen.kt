@@ -108,6 +108,7 @@ fun ProductsTabScreen(
         searchKeywords: String,
         description: String,
         imageUrlRaw: String,
+        stockQtyText: String,
         available: Boolean,
         onDone: () -> Unit
     ) -> Unit,
@@ -136,10 +137,10 @@ fun ProductsTabScreen(
                 showEditor = false
                 editingProduct = null
             },
-            onSave = { id, name, purchaseCost, sellingPrice, commPct, ruleSource, mrp, cat, onSale, saleTag, kw, desc, img, avail ->
+            onSave = { id, name, purchaseCost, sellingPrice, commPct, ruleSource, mrp, cat, onSale, saleTag, kw, desc, img, stockQty, avail ->
                 onSaveProduct(
                     id, name, purchaseCost, sellingPrice, commPct, ruleSource,
-                    mrp, cat, onSale, saleTag, kw, desc, img, avail
+                    mrp, cat, onSale, saleTag, kw, desc, img, stockQty, avail
                 ) {
                     showEditor = false
                     editingProduct = null
