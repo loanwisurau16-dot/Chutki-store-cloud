@@ -195,7 +195,7 @@ class ExampleRobolectricTest {
         // Loss-making price (Selling 100, Cost 100, Comm 10% => Receives 90 < 100) blocks save
         composeTestRule.onNodeWithTag("product_price_input").performTextClearance()
         composeTestRule.onNodeWithTag("product_price_input").performTextInput("100")
-        composeTestRule.onNodeWithTag("pricing_validation_error").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("pricing_validation_error").performScrollTo().assertIsDisplayed()
         // The submit action stays tappable so it can explain the validation error,
         // but an invalid price must never reach the onSave callback.
         composeTestRule.onNodeWithTag("submit_product_button").performScrollTo().assertIsEnabled()
@@ -206,7 +206,7 @@ class ExampleRobolectricTest {
         // Zero selling price shows validation error and blocks the save callback
         composeTestRule.onNodeWithTag("product_price_input").performTextClearance()
         composeTestRule.onNodeWithTag("product_price_input").performTextInput("0")
-        composeTestRule.onNodeWithTag("pricing_validation_error").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("pricing_validation_error").performScrollTo().assertIsDisplayed()
         composeTestRule.onNodeWithTag("submit_product_button").performScrollTo().assertIsEnabled()
         composeTestRule.onNodeWithTag("submit_product_button").performClick()
         assertEquals(0, saveCalls)
