@@ -1199,6 +1199,7 @@ class StoreViewModel(
         searchKeywords: String,
         description: String,
         imageUrlRaw: String,
+        stockQtyText: String,
         available: Boolean,
         onDone: () -> Unit
     ) {
@@ -1218,6 +1219,11 @@ class StoreViewModel(
         }
         if (cleanDescription.length > 240) {
             showToast("Product description 240 characters se chhota rakhein!", ToastKind.DANGER)
+            return
+        }
+        val stockQty = stockQtyText.trim().toIntOrNull()
+        if (stockQty == null || stockQty !in 0..1_000_000) {
+            showToast("Stock quantity 0 se 10,00,000 units ke beech whole number honi chahiye!", ToastKind.DANGER)
             return
         }
 
@@ -1270,6 +1276,7 @@ class StoreViewModel(
             "category" to category.trim().uppercase(),
             "description" to cleanDescription,
             "imageUrl" to cleanImg,
+            "stockQty" to stockQty,
             "available" to available,
             "adminApproved" to false,
             "approvalStatus" to "PENDING",
