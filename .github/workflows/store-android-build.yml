@@ -198,8 +198,11 @@ jobs:
               !viewModel.includes('storeOrdersFlow') || !viewModel.includes('.map { orders -> orders.firstOrNull')) {
             throw new Error('Dashboard and KOT alerts must share one foreground D1 orders poll');
           }
-          for (const token of ['ORDERS_POLL_MS = 2_000L', 'BACKGROUND_ORDERS_POLL_MS = 5_000L', 'MIN_ORDERS_POLL_DELAY_MS = 250L', 'observeStoreOrdersForBackground(uid)']) {
+          for (const token of ['ORDERS_POLL_MS = 2_000L', 'BACKGROUND_ORDERS_POLL_MS = 5_000L', 'MIN_ORDERS_POLL_DELAY_MS = 250L']) {
             if (!repository.includes(token)) throw new Error('Store order polling contract missing: ' + token);
+          }
+          if (!service.includes('observeStoreOrdersForBackground(uid)')) {
+            throw new Error('Background monitor must use the slower background order poll');
           }
           if (!api.includes('ORDERS_READ_CACHE_TTL_MS = 500L')) throw new Error('Store order response cache is too stale');
           if (!service.includes('ACTION_SET_APP_FOREGROUND') ||
