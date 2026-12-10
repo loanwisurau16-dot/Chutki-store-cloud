@@ -130,6 +130,7 @@ class ExampleRobolectricTest {
 
         composeTestRule.onNodeWithTag("inventory_stock_quantity_input_item_1")
             .performTextClearance()
+        composeTestRule.onNodeWithTag("inventory_stock_quantity_input_item_1")
             .performTextInput("125")
         composeTestRule.onNodeWithTag("inventory_save_stock_item_1").performClick()
         assertEquals("item_1" to 125, updatedStock)
