@@ -196,6 +196,43 @@ jobs:
           }
           console.log('Store shared D1 bundle, background calculations and low-latency KOT alerts: PASS');
           NODE
+      - name: Verify Add Product stock quantity is visible and persisted
+        shell: bash
+        run: |
+          node <<'NODE'
+          const fs = require('fs');
+          const checks = [
+            ['app/src/main/java/com/example/ui/components/StoreCommonComponents.kt', [
+              'product_stock_quantity_input',
+              'Stock Quantity (Units)',
+              'Initial Stock Quantity (Units)',
+              'parsedStockQty.toString()'
+            ]],
+            ['app/src/main/java/com/example/ui/screens/ProductsTabScreen.kt', [
+              'stockQtyText: String',
+              'img, stockQty, avail'
+            ]],
+            ['app/src/main/java/com/example/ui/StoreViewModel.kt', [
+              'stockQtyText: String',
+              'stockQty !in 0..1_000_000',
+              '"stockQty" to stockQty'
+            ]],
+            ['app/src/main/java/com/example/ui/screens/PartnerConsoleScaffold.kt', [
+              'img, stockQty, avail, onDone',
+              'img, stockQty, avail, onDone'
+            ]],
+            ['app/src/main/java/com/example/data/CloudflareStoreRepository.kt', [
+              'put("stock", itemData["stockQty"] ?: (existing?.optInt("stock") ?: 0))'
+            ]]
+          ];
+          for (const [path, tokens] of checks) {
+            const source = fs.readFileSync(path, 'utf8');
+            for (const token of tokens) {
+              if (!source.includes(token)) throw new Error(path + ' missing stock integration: ' + token);
+            }
+          }
+          console.log('Add/Edit Product stock field, validation, callback, and D1 payload wiring: PASS');
+          NODE
       - name: Run Store unit tests
         run: gradle --no-daemon :app:testDebugUnitTest
       - name: Upload Store unit test report
