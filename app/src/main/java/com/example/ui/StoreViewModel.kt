@@ -1733,9 +1733,22 @@ class StoreViewModel(
         }
         val discountPct = discountPctInput
         val discountMin = discountMinInput
-        val cleanImg = StoreUtils.cleanAndResolveImageUrl(imageUrl)
-        if (state.securityConfig.strictLinkSanitizer && imageUrl.isNotBlank() && cleanImg.isBlank()) {
-            showToast("Unsafe or non-HTTPS banner image URL blocked!", ToastKind.DANGER)
+        val normalizedHours = hours.trim()
+        val hoursPattern = Regex("""^(?:[01]\\d|2[0-3]):[0-5]\\d-(?:[01]\\d|2[0-3]):[0-5]\\d$""")
+        val hoursParts = normalizedHours.split("-")
+        if (!hoursPattern.matches(normalizedHours) || hoursParts.size != 2 || hoursParts[0] == hoursParts[1]) {
+            showToast("Valid and different Store opening and closing times select karein.", ToastKind.DANGER)
+            return
+        }
+        val selectedStoreIcon = imageUrl.trim()
+        val allowedStoreIcons = setOf(
+            "preset:grocery",
+            "preset:vegetables",
+            "preset:fruits",
+            "preset:general"
+        )
+        if (selectedStoreIcon !in allowedStoreIcons) {
+            showToast("Customer App ke liye 4 built-in Store icons mein se ek select karein.", ToastKind.DANGER)
             return
         }
 
@@ -1747,8 +1760,8 @@ class StoreViewModel(
             "storeDiscountPercent" to discountPct,
             "storeDiscountMinOrder" to discountMin,
             "address" to StoreUtils.sanitizeText(address),
-            "hours" to StoreUtils.sanitizeText(hours),
-            "imageUrl" to cleanImg
+            "hours" to normalizedHours,
+            "imageUrl" to selectedStoreIcon
         )
         coordinates?.let { (lat, lng) ->
             updates["lat"] = lat
