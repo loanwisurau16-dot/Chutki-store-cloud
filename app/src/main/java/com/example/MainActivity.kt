@@ -35,6 +35,18 @@ import com.example.util.OrderAlertManager
 import com.example.util.StoreUtils
 
 class MainActivity : ComponentActivity() {
+    private var monitoringStoreUid: String? = null
+
+    override fun onStart() {
+        super.onStart()
+        monitoringStoreUid?.let { OrderMonitorService.setAppForeground(this, it, true) }
+    }
+
+    override fun onStop() {
+        monitoringStoreUid?.let { OrderMonitorService.setAppForeground(this, it, false) }
+        super.onStop()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         AppUpdateChecker.checkForUpdate(this, "https://github.com/loanwisurau16-dot/Chutki-store-cloud/releases/latest/download/update.json")
@@ -77,10 +89,18 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
-                LaunchedEffect(uiState.isAuthenticated, uiState.uid) {
-                    if (uiState.isAuthenticated && uiState.uid.isNotBlank() &&
+                LaunchedEffect(
+                    uiState.isAuthenticated,
+                    uiState.uid,
+                    uiState.storeProfile.approved,
+                    uiState.storeProfile.status,
+                    uiState.storeProfile.suspended
+                ) {
+                    val canMonitorOrders = uiState.isAuthenticated && uiState.uid.isNotBlank() &&
                         uiState.storeProfile.approved && uiState.storeProfile.status == "active" &&
-                        !uiState.storeProfile.suspended) {
+                        !uiState.storeProfile.suspended
+                    monitoringStoreUid = uiState.uid.takeIf { canMonitorOrders }
+                    if (canMonitorOrders) {
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                             val granted = ContextCompat.checkSelfPermission(
                                 context,
