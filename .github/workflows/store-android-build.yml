@@ -223,6 +223,13 @@ jobs:
             ]],
             ['app/src/main/java/com/example/data/CloudflareStoreRepository.kt', [
               'put("stock", itemData["stockQty"] ?: (existing?.optInt("stock") ?: 0))'
+            ]],
+            ['app/src/main/java/com/example/ui/screens/InventoryScreen.kt', [
+              'inventory_stock_quantity_input_',
+              'inventory_save_stock_',
+              'KeyboardType.Number',
+              'parsedStockQty in 0..1_000_000',
+              'onUpdateStockQty(quantity)'
             ]]
           ];
           for (const [path, tokens] of checks) {
