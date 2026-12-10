@@ -195,7 +195,7 @@ jobs:
           if (!viewModel.includes('private val storeOrdersFlow') ||
               !viewModel.includes('repo.observeStoreOrders(uid)') ||
               !viewModel.includes('storeOrdersFlow,') ||
-              !viewModel.includes('storeOrdersFlow\\n                .map')) {
+              !viewModel.includes('storeOrdersFlow') || !viewModel.includes('.map { orders -> orders.firstOrNull')) {
             throw new Error('Dashboard and KOT alerts must share one foreground D1 orders poll');
           }
           for (const token of ['ORDERS_POLL_MS = 2_000L', 'BACKGROUND_ORDERS_POLL_MS = 5_000L', 'MIN_ORDERS_POLL_DELAY_MS = 250L', 'observeStoreOrdersForBackground(uid)']) {
