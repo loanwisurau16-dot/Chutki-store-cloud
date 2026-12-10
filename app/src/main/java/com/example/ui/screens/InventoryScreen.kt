@@ -26,12 +26,10 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.Inventory
 import androidx.compose.material.icons.filled.OutlinedFlag
-import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material.icons.filled.Warning
@@ -60,6 +58,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -339,6 +339,13 @@ private fun InventoryStockCard(
     val inStock = isItemInStock(item)
     val lowStock = isLowStock(item)
     val effectiveQty = item.stockQty ?: if (item.available) 20 else 0
+    var stockQtyInput by remember(item.itemId, item.stockQty) {
+        mutableStateOf(effectiveQty.toString())
+    }
+    val parsedStockQty = stockQtyInput.toIntOrNull()
+    val canSaveStockQty = parsedStockQty != null &&
+        parsedStockQty in 0..1_000_000 &&
+        (item.stockQty == null || parsedStockQty != item.stockQty)
 
     val stockLabel = when {
         !inStock -> "Out of Stock"
@@ -464,7 +471,7 @@ private fun InventoryStockCard(
                 }
             }
 
-            // Stock level indicator + stepper
+            // Stock level indicator + direct quantity entry
             Surface(
                 color = BgInput,
                 shape = RoundedCornerShape(12.dp),
@@ -497,34 +504,48 @@ private fun InventoryStockCard(
 
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            IconButton(
-                                onClick = { onUpdateStockQty((effectiveQty - 1).coerceAtLeast(0)) },
-                                modifier = Modifier.testTag("stock_dec_${item.itemId}")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Remove,
-                                    contentDescription = "Decrease stock for ${item.name}",
-                                    tint = TextMain
-                                )
-                            }
-                            Text(
-                                text = item.stockQty?.toString() ?: if (item.available) "ON" else "0",
-                                fontFamily = JetBrainsMonoFontFamily,
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = TextMain
+                            OutlinedTextField(
+                                value = stockQtyInput,
+                                onValueChange = { value ->
+                                    if (value.length <= 7 && value.all { it.isDigit() }) {
+                                        stockQtyInput = value
+                                    }
+                                },
+                                label = { Text("Units") },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                colors = partnerFieldColors(),
+                                singleLine = true,
+                                modifier = Modifier
+                                    .width(104.dp)
+                                    .testTag("inventory_stock_quantity_input_${item.itemId}")
                             )
-                            IconButton(
-                                onClick = { onUpdateStockQty(effectiveQty + 1) },
-                                modifier = Modifier.testTag("stock_inc_${item.itemId}")
+                            Button(
+                                onClick = {
+                                    val quantity = stockQtyInput.toIntOrNull()
+                                    if (quantity != null && quantity in 0..1_000_000) {
+                                        onUpdateStockQty(quantity)
+                                    }
+                                },
+                                enabled = canSaveStockQty,
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = FreshGreen,
+                                    disabledContainerColor = BorderSlate,
+                                    disabledContentColor = TextMuted
+                                ),
+                                contentPadding = PaddingValues(horizontal = 10.dp),
+                                modifier = Modifier
+                                    .height(56.dp)
+                                    .testTag("inventory_save_stock_${item.itemId}")
                             ) {
                                 Icon(
-                                    imageVector = Icons.Default.Add,
-                                    contentDescription = "Increase stock for ${item.name}",
-                                    tint = EmeraldPrimary
+                                    imageVector = Icons.Default.CheckCircle,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
                                 )
+                                Spacer(Modifier.width(4.dp))
+                                Text("Save", fontWeight = FontWeight.Bold)
                             }
                         }
                     }
