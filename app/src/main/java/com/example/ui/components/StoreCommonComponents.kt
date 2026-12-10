@@ -1028,26 +1028,6 @@ fun ProductEditorFormContent(
                 )
             }
 
-            OutlinedTextField(
-                value = stockQtyText,
-                onValueChange = { stockQtyText = it },
-                label = {
-                    Text(if (editingItem == null) "Initial Stock Quantity (Units)" else "Stock Quantity (Units)")
-                },
-                placeholder = { Text("e.g. 25") },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                colors = partnerFieldColors(),
-                singleLine = true,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("product_stock_quantity_input")
-            )
-            Text(
-                text = "Enter whole units ready to sell. 0 means out of stock; you can update stock later in Inventory.",
-                style = MaterialTheme.typography.bodySmall,
-                color = TextMuted
-            )
-
             if (discountPct > 0) {
                 Text(
                     text = "Customer Discount: $discountPct% OFF (Saves ${EarningsCalculator.formatRupees(mrpVal - priceVal)})",
@@ -1068,6 +1048,32 @@ fun ProductEditorFormContent(
                     commissionText = EarningsCalculator.formatEditableNumber(resolvedCommission.percent)
                         .ifBlank { "0" }
                 }
+            )
+
+            Text(
+                text = "STOCK & INVENTORY",
+                style = MaterialTheme.typography.labelSmall,
+                color = TextMuted,
+                fontWeight = FontWeight.ExtraBold
+            )
+            OutlinedTextField(
+                value = stockQtyText,
+                onValueChange = { stockQtyText = it },
+                label = {
+                    Text(if (editingItem == null) "Initial Stock Quantity (Units)" else "Stock Quantity (Units)")
+                },
+                placeholder = { Text("e.g. 25") },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                colors = partnerFieldColors(),
+                singleLine = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("product_stock_quantity_input")
+            )
+            Text(
+                text = "Enter whole units ready to sell. 0 means out of stock; you can update stock later in Inventory.",
+                style = MaterialTheme.typography.bodySmall,
+                color = TextMuted
             )
 
             ExposedDropdownMenuBox(
