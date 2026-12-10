@@ -176,26 +176,44 @@ jobs:
           console.log('Store checkout-group identity and one-Rider-trip display: PASS');
           NODE
 
-      - name: Verify Store startup work is shared and off the main thread
+      - name: Verify Store startup work is shared and order polling is lifecycle-aware
         shell: bash
         run: |
           node <<'NODE'
           const fs = require('fs');
-          const source = fs.readFileSync('app/src/main/java/com/example/ui/StoreViewModel.kt', 'utf8');
-          if (!source.includes('started = SharingStarted.WhileSubscribed(5_000)') || !source.includes('replay = 1')) {
+          const viewModel = fs.readFileSync('app/src/main/java/com/example/ui/StoreViewModel.kt', 'utf8');
+          const repository = fs.readFileSync('app/src/main/java/com/example/data/CloudflareStoreRepository.kt', 'utf8');
+          const service = fs.readFileSync('app/src/main/java/com/example/service/OrderMonitorService.kt', 'utf8');
+          const activity = fs.readFileSync('app/src/main/java/com/example/MainActivity.kt', 'utf8');
+          const api = fs.readFileSync('app/src/main/java/com/example/data/ChutkiApiClient.kt', 'utf8');
+          if (!viewModel.includes('started = SharingStarted.WhileSubscribed(5_000)') || !viewModel.includes('replay = 1')) {
             throw new Error('Store dashboard D1 bundle must be shared across subscribers');
           }
-          if (!source.includes('flowOn(Dispatchers.Default)')) {
-            throw new Error('Store risk/ledger/report calculations must run off the Android main thread');
+          if (!viewModel.includes('flowOn(Dispatchers.Default)') || !repository.includes('flowOn(Dispatchers.Default)')) {
+            throw new Error('Store risk/ledger calculations and order parsing must run off the Android main thread');
           }
-          if (!source.includes('private val storeOrdersFlow') ||
-              !source.includes('repo.observeStoreOrders(uid)') ||
-              !source.includes('storeOrdersFlow,') ||
-              !source.includes('storeOrdersFlow\n                .map')) {
-            throw new Error('Dashboard and KOT alerts must share one low-latency D1 orders poll');
+          if (!viewModel.includes('private val storeOrdersFlow') ||
+              !viewModel.includes('repo.observeStoreOrders(uid)') ||
+              !viewModel.includes('storeOrdersFlow,') ||
+              !viewModel.includes('storeOrdersFlow\\n                .map')) {
+            throw new Error('Dashboard and KOT alerts must share one foreground D1 orders poll');
           }
-          console.log('Store shared D1 bundle, background calculations and low-latency KOT alerts: PASS');
+          for (const token of ['ORDERS_POLL_MS = 2_000L', 'BACKGROUND_ORDERS_POLL_MS = 5_000L', 'MIN_ORDERS_POLL_DELAY_MS = 250L', 'observeStoreOrdersForBackground(uid)']) {
+            if (!repository.includes(token)) throw new Error('Store order polling contract missing: ' + token);
+          }
+          if (!api.includes('ORDERS_READ_CACHE_TTL_MS = 500L')) throw new Error('Store order response cache is too stale');
+          if (!service.includes('ACTION_SET_APP_FOREGROUND') ||
+              !service.includes('if (appForeground || uid.isNullOrBlank())') ||
+              !service.includes('ContextCompat.RECEIVER_NOT_EXPORTED')) {
+            throw new Error('Background order monitoring must pause while the foreground UI polls');
+          }
+          if (!activity.includes('OrderMonitorService.setAppForeground(this, it, true)') ||
+              !activity.includes('OrderMonitorService.setAppForeground(this, it, false)')) {
+            throw new Error('MainActivity must resume/pause the notification monitor with app visibility');
+          }
+          console.log('Store shared foreground poll, background monitor handoff, and off-main-thread parsing: PASS');
           NODE
+
       - name: Verify Add Product stock quantity is visible and persisted
         shell: bash
         run: |
