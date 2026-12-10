@@ -351,10 +351,10 @@ fun PartnerConsoleScaffold(
                             salesStats = state.productSalesStats,
                             onSearchChange = { viewModel.updateProductSearch(it) },
                             onToggleStock = { viewModel.toggleProductStock(it) },
-                            onSaveProduct = { id, name, cost, sell, commPct, ruleSource, mrp, cat, onSale, saleTag, kw, desc, img, avail, onDone ->
+                            onSaveProduct = { id, name, cost, sell, commPct, ruleSource, mrp, cat, onSale, saleTag, kw, desc, img, stockQty, avail, onDone ->
                                 viewModel.saveProduct(
                                     id, name, cost, sell, commPct, ruleSource, mrp, cat,
-                                    onSale, saleTag, kw, desc, img, avail, onDone
+                                    onSale, saleTag, kw, desc, img, stockQty, avail, onDone
                                 )
                             },
                             onDeleteProduct = { viewModel.deleteProduct(it) },                            onToast = { msg, kind -> viewModel.showToast(msg, kind) }
