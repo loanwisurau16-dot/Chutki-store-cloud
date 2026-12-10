@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOn
 import org.json.JSONObject
 
 /**
@@ -264,11 +265,24 @@ class CloudflareStoreRepository(context: Context) : StoreDataSource {
     }.distinctUntilChanged()
 
     override fun observeAllStores(): Flow<Map<String, StoreProfile>> = flow { emit(emptyMap()) }
-    override fun observeStoreOrders(uid: String): Flow<List<StoreOrder>> = flow {
+    override fun observeStoreOrders(uid: String): Flow<List<StoreOrder>> =
+        observeStoreOrdersWithPolling(uid, ORDERS_POLL_MS)
+
+    // The foreground UI owns the fast poll. The monitor service uses this slower
+    // flow only while the app is backgrounded, avoiding duplicate Worker requests.
+    fun observeStoreOrdersForBackground(uid: String): Flow<List<StoreOrder>> =
+        observeStoreOrdersWithPolling(uid, BACKGROUND_ORDERS_POLL_MS)
+
+    @Suppress("UNUSED_PARAMETER")
+    private fun observeStoreOrdersWithPolling(
+        uid: String,
+        pollIntervalMs: Long
+    ): Flow<List<StoreOrder>> = flow {
         while (true) {
+            val pollStartedAtMs = System.currentTimeMillis()
             val orders = runCatching { api.getOrders().optJSONArray("orders") }.getOrNull()
             if (orders != null) emit(buildList {
-                if (orders != null) for (i in 0 until orders.length()) {
+                for (i in 0 until orders.length()) {
                     val o = orders.optJSONObject(i) ?: continue
                     val itemsJson = o.optJSONArray("items")
                     val items = buildList {
@@ -308,9 +322,12 @@ class CloudflareStoreRepository(context: Context) : StoreDataSource {
                     ))
                 }
             })
-            delay(ORDERS_POLL_MS)
+            // Keep a fixed target cadence. Slow API responses do not add another
+            // full polling interval, but always leave a small backoff after a slow call.
+            val elapsedMs = System.currentTimeMillis() - pollStartedAtMs
+            delay((pollIntervalMs - elapsedMs).coerceAtLeast(MIN_ORDERS_POLL_DELAY_MS))
         }
-    }.distinctUntilChanged()
+    }.distinctUntilChanged().flowOn(Dispatchers.Default)
 
     override fun observeIncomingKotOrders(uid: String): Flow<StoreOrder> =
         observeStoreOrders(uid)
@@ -637,7 +654,9 @@ class CloudflareStoreRepository(context: Context) : StoreDataSource {
     companion object {
         // Keep live order updates quick; slow-changing panels poll less often to reduce
         // concurrent Worker/D1 requests and improve responsiveness on budget devices.
-        private const val ORDERS_POLL_MS = 5_000L
+        private const val ORDERS_POLL_MS = 2_000L
+        private const val BACKGROUND_ORDERS_POLL_MS = 5_000L
+        private const val MIN_ORDERS_POLL_DELAY_MS = 250L
         private const val PROFILE_POLL_MS = 30_000L
         private const val CATALOG_POLL_MS = 20_000L
         private const val SECURITY_POLL_MS = 30_000L
