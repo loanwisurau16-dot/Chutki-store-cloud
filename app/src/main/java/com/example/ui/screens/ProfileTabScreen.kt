@@ -2,6 +2,7 @@ package com.example.ui.screens
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.app.TimePickerDialog
 import android.content.pm.PackageManager
 import android.location.Geocoder
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -128,8 +129,12 @@ fun ProfileTabScreen(
         mutableStateOf(storeProfile.storeDiscountMinOrder.toInt().toString())
     }
     var address by remember(storeProfile.address) { mutableStateOf(storeProfile.address) }
-    var hours by remember(storeProfile.hours) { mutableStateOf(storeProfile.hours) }
-    var imageUrl by remember(storeProfile.imageUrl) { mutableStateOf(storeProfile.imageUrl) }
+    val initialStoreTimes = remember(storeProfile.hours) { parseStoreHoursForPicker(storeProfile.hours) }
+    var openTime by remember(storeProfile.hours) { mutableStateOf(initialStoreTimes.first) }
+    var closeTime by remember(storeProfile.hours) { mutableStateOf(initialStoreTimes.second) }
+    var selectedStoreIcon by remember(storeProfile.imageUrl) {
+        mutableStateOf(storeProfile.imageUrl.takeIf { key -> STORE_ICON_OPTIONS.any { it.key == key } } ?: "preset:grocery")
+    }
     var latText by remember(storeProfile.lat) { mutableStateOf(storeProfile.lat.takeIf { it.isFinite() }?.toString().orEmpty()) }
     var lngText by remember(storeProfile.lng) { mutableStateOf(storeProfile.lng.takeIf { it.isFinite() }?.toString().orEmpty()) }
     var gpsStatus by remember { mutableStateOf("") }
@@ -614,38 +619,124 @@ fun ProfileTabScreen(
                         }
                     }
 
-                    OutlinedTextField(
-                        value = hours,
-                        onValueChange = { hours = it },
-                        label = { Text("Operating Hours") },
-                        colors = partnerFieldColors(),
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    OutlinedTextField(
-                        value = imageUrl,
-                        onValueChange = { imageUrl = it },
-                        label = { Text("Store Banner Image URL") },
-                        colors = partnerFieldColors(),
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
+                    // Store operating schedule: the Worker enforces these times in IST.
+                    Surface(
+                        color = EmeraldPrimary.copy(alpha = 0.06f),
+                        shape = RoundedCornerShape(14.dp),
+                        border = BorderStroke(1.dp, EmeraldPrimary.copy(alpha = 0.55f))
+                    ) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                "Store Operating Hours (IST)",
+                                color = EmeraldPrimary,
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedButton(
+                                    onClick = { showStoreTimePicker(context, openTime) { openTime = it } },
+                                    border = BorderStroke(1.dp, EmeraldPrimary),
+                                    shape = RoundedCornerShape(10.dp),
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                                    modifier = Modifier.weight(1f).height(62.dp).testTag("store_open_time_picker")
+                                ) {
+                                    Column(horizontalAlignment = Alignment.Start) {
+                                        Text("OPEN AT", color = TextMuted, style = MaterialTheme.typography.labelSmall)
+                                        Text(displayStoreTime(openTime), color = TextMain, fontWeight = FontWeight.ExtraBold)
+                                    }
+                                }
+                                OutlinedButton(
+                                    onClick = { showStoreTimePicker(context, closeTime) { closeTime = it } },
+                                    border = BorderStroke(1.dp, EmeraldPrimary),
+                                    shape = RoundedCornerShape(10.dp),
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                                    modifier = Modifier.weight(1f).height(62.dp).testTag("store_close_time_picker")
+                                ) {
+                                    Column(horizontalAlignment = Alignment.Start) {
+                                        Text("CLOSE AT", color = TextMuted, style = MaterialTheme.typography.labelSmall)
+                                        Text(displayStoreTime(closeTime), color = TextMain, fontWeight = FontWeight.ExtraBold)
+                                    }
+                                }
+                            }
+                            Text(
+                                "Store automatically opens and closes at these times. Server checks use India Standard Time (IST), even when this app is closed.",
+                                color = TextMuted,
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                    }
+
+                    // Four built-in Store icons replace the free-form banner URL.
+                    Surface(
+                        color = BgInput,
+                        shape = RoundedCornerShape(14.dp),
+                        border = BorderStroke(1.dp, BorderSlate)
+                    ) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                "Store Icon (Customer App)",
+                                color = TextMain,
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                            FlowRow(
+                                maxItemsInEachRow = 2,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                STORE_ICON_OPTIONS.forEach { option ->
+                                    val isSelected = selectedStoreIcon == option.key
+                                    OutlinedButton(
+                                        onClick = { selectedStoreIcon = option.key },
+                                        border = BorderStroke(
+                                            if (isSelected) 2.dp else 1.dp,
+                                            if (isSelected) EmeraldPrimary else BorderSlate
+                                        ),
+                                        colors = ButtonDefaults.outlinedButtonColors(
+                                            containerColor = if (isSelected) EmeraldPrimary.copy(alpha = 0.10f) else BgSurface,
+                                            contentColor = TextMain
+                                        ),
+                                        shape = RoundedCornerShape(10.dp),
+                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                                        modifier = Modifier.width(145.dp).height(54.dp).testTag("store_icon_" + option.id)
+                                    ) {
+                                        Text(option.emoji, style = MaterialTheme.typography.titleLarge)
+                                        Spacer(Modifier.width(6.dp))
+                                        Column(horizontalAlignment = Alignment.Start) {
+                                            Text(option.label, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                                            if (isSelected) Text("Selected", color = EmeraldPrimary, style = MaterialTheme.typography.labelSmall)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
 
                     Button(
                         onClick = {
-                            onSaveProfile(
-                                name,
-                                upiId,
-                                cuisine,
-                                phone,
-                                discountPct,
-                                discountMin,
-                                address,
-                                hours,
-                                imageUrl,
-                                latText,
-                                lngText
-                            )
+                            if (openTime == closeTime) {
+                                onToast("Open aur Close time alag set karein.", ToastKind.WARNING)
+                            } else {
+                                onSaveProfile(
+                                    name,
+                                    upiId,
+                                    cuisine,
+                                    phone,
+                                    discountPct,
+                                    discountMin,
+                                    address,
+                                    openTime + "-" + closeTime,
+                                    selectedStoreIcon,
+                                    latText,
+                                    lngText
+                                )
+                            }
                         },
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier
@@ -661,4 +752,74 @@ fun ProfileTabScreen(
             }
         }
     }
+}
+
+private data class StoreIconOption(
+    val id: String,
+    val key: String,
+    val label: String,
+    val emoji: String
+)
+
+private val STORE_ICON_OPTIONS = listOf(
+    StoreIconOption("grocery", "preset:grocery", "Grocery", "🛒"),
+    StoreIconOption("vegetables", "preset:vegetables", "Vegetables", "🥬"),
+    StoreIconOption("fruits", "preset:fruits", "Fruits", "🍎"),
+    StoreIconOption("general", "preset:general", "General Store", "🏪")
+)
+
+private fun parseStoreHoursForPicker(value: String): Pair<String, String> {
+    val canonical = Regex("""^([01]\d|2[0-3]):([0-5]\d)-([01]\d|2[0-3]):([0-5]\d)$""")
+        .matchEntire(value.trim())
+    if (canonical != null) {
+        val open = canonical.groupValues[1] + ":" + canonical.groupValues[2]
+        val close = canonical.groupValues[3] + ":" + canonical.groupValues[4]
+        return open to close
+    }
+
+    val legacy = Regex("""^(\d{1,2}):([0-5]\d)\s*(AM|PM)\s*-\s*(\d{1,2}):([0-5]\d)\s*(AM|PM)$""", RegexOption.IGNORE_CASE)
+        .matchEntire(value.trim())
+    fun to24(hourText: String, minuteText: String, suffixText: String): String? {
+        var hour = hourText.toIntOrNull() ?: return null
+        val minute = minuteText.toIntOrNull() ?: return null
+        if (hour !in 1..12 || minute !in 0..59) return null
+        val suffix = suffixText.uppercase(Locale.US)
+        if (suffix == "PM" && hour != 12) hour += 12
+        if (suffix == "AM" && hour == 12) hour = 0
+        return String.format(Locale.US, "%02d:%02d", hour, minute)
+    }
+    if (legacy != null) {
+        val open = to24(legacy.groupValues[1], legacy.groupValues[2], legacy.groupValues[3])
+        val close = to24(legacy.groupValues[4], legacy.groupValues[5], legacy.groupValues[6])
+        if (open != null && close != null) return open to close
+    }
+    return "07:00" to "21:00"
+}
+
+private fun displayStoreTime(value: String): String {
+    val parts = value.split(":")
+    val hour = parts.getOrNull(0)?.toIntOrNull() ?: 7
+    val minute = parts.getOrNull(1)?.toIntOrNull() ?: 0
+    val suffix = if (hour >= 12) "PM" else "AM"
+    val displayHour = when (hour % 12) { 0 -> 12; else -> hour % 12 }
+    return String.format(Locale.US, "%02d:%02d %s", displayHour, minute, suffix)
+}
+
+private fun showStoreTimePicker(
+    context: android.content.Context,
+    currentValue: String,
+    onSelected: (String) -> Unit
+) {
+    val parts = currentValue.split(":")
+    val hour = parts.getOrNull(0)?.toIntOrNull()?.coerceIn(0, 23) ?: 7
+    val minute = parts.getOrNull(1)?.toIntOrNull()?.coerceIn(0, 59) ?: 0
+    TimePickerDialog(
+        context,
+        { _, selectedHour, selectedMinute ->
+            onSelected(String.format(Locale.US, "%02d:%02d", selectedHour, selectedMinute))
+        },
+        hour,
+        minute,
+        android.text.format.DateFormat.is24HourFormat(context)
+    ).show()
 }
