@@ -161,7 +161,7 @@ class ExampleRobolectricTest {
                     commissionRules = rulesState,
                     availableCategories = StoreUtils.DEFAULT_CATEGORIES,
                     onDismiss = {},
-                    onSave = { _, _, _, _, _, _, _, _, _, _, _, _, _, _ -> saveCalls++ },
+                    onSave = { _, _, _, _, _, _, _, _, _, _, _, _, _, _, _ -> saveCalls++ },
                     onToast = { message, kind -> validationErrorToast = message; validationToastKind = kind }
                 )
             }
@@ -242,7 +242,7 @@ class ExampleRobolectricTest {
                     commissionRules = rules,
                     availableCategories = StoreUtils.DEFAULT_CATEGORIES,
                     onDismiss = {},
-                    onSave = { _, _, cost, sell, comm, _, _, _, _, _, _, _, _, _ ->
+                    onSave = { _, _, cost, sell, comm, _, _, _, _, _, _, _, _, _, _ ->
                         savedCost = cost
                         savedSell = sell
                         savedComm = comm
