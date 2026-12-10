@@ -727,6 +727,7 @@ fun ProductEditorDialog(
         searchKeywords: String,
         description: String,
         imageUrlRaw: String,
+        stockQtyText: String,
         available: Boolean
     ) -> Unit,
     onToast: (String, ToastKind) -> Unit
@@ -769,6 +770,7 @@ fun ProductEditorFormContent(
         searchKeywords: String,
         description: String,
         imageUrlRaw: String,
+        stockQtyText: String,
         available: Boolean
     ) -> Unit,
     onToast: (String, ToastKind) -> Unit,
@@ -846,6 +848,9 @@ fun ProductEditorFormContent(
     var searchKeywords by remember(editingItem) { mutableStateOf(editingItem?.searchKeywords.orEmpty()) }
     var description by remember(editingItem) { mutableStateOf(editingItem?.description.orEmpty()) }
     var imageUrl by remember(editingItem) { mutableStateOf(editingItem?.imageUrl.orEmpty()) }
+    var stockQtyText by remember(editingItem) {
+        mutableStateOf(editingItem?.stockQty?.coerceIn(0, 1_000_000)?.toString() ?: "0")
+    }
     var available by remember(editingItem) { mutableStateOf(editingItem?.available ?: true) }
     var catExpanded by remember { mutableStateOf(false) }
 
@@ -1022,6 +1027,26 @@ fun ProductEditorFormContent(
                         .testTag("product_mrp_input")
                 )
             }
+
+            OutlinedTextField(
+                value = stockQtyText,
+                onValueChange = { stockQtyText = it },
+                label = {
+                    Text(if (editingItem == null) "Initial Stock Quantity (Units)" else "Stock Quantity (Units)")
+                },
+                placeholder = { Text("e.g. 25") },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                colors = partnerFieldColors(),
+                singleLine = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("product_stock_quantity_input")
+            )
+            Text(
+                text = "Enter whole units ready to sell. 0 means out of stock; you can update stock later in Inventory.",
+                style = MaterialTheme.typography.bodySmall,
+                color = TextMuted
+            )
 
             if (discountPct > 0) {
                 Text(
@@ -1232,7 +1257,10 @@ fun ProductEditorFormContent(
                 }
                 Button(
                     onClick = {
-                        if (!pricingValidation.isValid) {
+                        val parsedStockQty = stockQtyText.trim().toIntOrNull()
+                        if (parsedStockQty == null || parsedStockQty !in 0..1_000_000) {
+                            onToast("Stock quantity 0 se 10,00,000 units ke beech whole number honi chahiye.", ToastKind.DANGER)
+                        } else if (!pricingValidation.isValid) {
                             onToast(
                                 pricingValidation.errorMessage ?: "Pricing details check karein.",
                                 ToastKind.DANGER
@@ -1252,6 +1280,7 @@ fun ProductEditorFormContent(
                                 searchKeywords,
                                 description,
                                 imageUrl,
+                                parsedStockQty.toString(),
                                 available
                             )
                         }
