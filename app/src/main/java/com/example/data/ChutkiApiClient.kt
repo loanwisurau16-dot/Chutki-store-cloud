@@ -451,7 +451,7 @@ class ChutkiApiClient(context: Context) {
         private const val CONNECT_TIMEOUT_MS = 15_000
         private const val READ_TIMEOUT_MS = 20_000
         private const val EARNINGS_CACHE_TTL_MS = 5_000L
-        private const val ORDERS_READ_CACHE_TTL_MS = 1_500L
+        private const val ORDERS_READ_CACHE_TTL_MS = 500L
         private const val SECURITY_CONTEXT_READ_CACHE_TTL_MS = 1_500L
         private const val STORE_PROFILE_READ_CACHE_TTL_MS = 2_500L
     }
