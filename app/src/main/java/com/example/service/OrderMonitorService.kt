@@ -1,8 +1,10 @@
 package com.example.service
 
 import android.app.Service
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
@@ -28,8 +30,33 @@ class OrderMonitorService : Service() {
     private val monitorPreferences by lazy {
         getSharedPreferences(MONITOR_PREFERENCES, Context.MODE_PRIVATE)
     }
+    private val appStateReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action != ACTION_SET_APP_FOREGROUND) return
+            val uid = intent.getStringExtra(EXTRA_STORE_UID)
+                ?: activeUid
+                ?: monitorPreferences.getString(KEY_STORE_UID, null)
+            appForeground = intent.getBooleanExtra(
+                EXTRA_APP_FOREGROUND,
+                monitorPreferences.getBoolean(KEY_APP_FOREGROUND, true)
+            )
+            activeUid = uid
+            persistMonitorState(uid, appForeground)
+            updateOrderMonitoring()
+        }
+    }
 
     override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        ContextCompat.registerReceiver(
+            this,
+            appStateReceiver,
+            IntentFilter(ACTION_SET_APP_FOREGROUND),
+            ContextCompat.RECEIVER_NOT_EXPORTED
+        )
+    }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val notification = OrderAlertManager.buildMonitorNotification(this)
@@ -55,20 +82,6 @@ class OrderMonitorService : Service() {
             monitorPreferences.edit().clear().apply()
             stopSelf()
             return START_NOT_STICKY
-        }
-
-        if (intent?.action == ACTION_SET_APP_FOREGROUND) {
-            val uid = intent.getStringExtra(EXTRA_STORE_UID)
-                ?: activeUid
-                ?: monitorPreferences.getString(KEY_STORE_UID, null)
-            appForeground = intent.getBooleanExtra(
-                EXTRA_APP_FOREGROUND,
-                monitorPreferences.getBoolean(KEY_APP_FOREGROUND, true)
-            )
-            activeUid = uid
-            persistMonitorState(uid, appForeground)
-            updateOrderMonitoring()
-            return START_STICKY
         }
 
         val uid = intent?.getStringExtra(EXTRA_STORE_UID)
@@ -130,6 +143,7 @@ class OrderMonitorService : Service() {
     override fun onDestroy() {
         monitorJob?.cancel()
         OrderAlertManager.stopLoudRinging(this)
+        runCatching { unregisterReceiver(appStateReceiver) }
         serviceScope.cancel()
         super.onDestroy()
     }
@@ -157,14 +171,17 @@ class OrderMonitorService : Service() {
 
         fun setAppForeground(context: Context, uid: String, foreground: Boolean) {
             if (uid.isBlank()) return
-            val intent = Intent(context, OrderMonitorService::class.java).apply {
-                action = ACTION_SET_APP_FOREGROUND
+            context.getSharedPreferences(MONITOR_PREFERENCES, Context.MODE_PRIVATE)
+                .edit()
+                .putString(KEY_STORE_UID, uid)
+                .putBoolean(KEY_APP_FOREGROUND, foreground)
+                .apply()
+            val intent = Intent(ACTION_SET_APP_FOREGROUND).apply {
+                setPackage(context.packageName)
                 putExtra(EXTRA_STORE_UID, uid)
                 putExtra(EXTRA_APP_FOREGROUND, foreground)
             }
-            runCatching {
-                ContextCompat.startForegroundService(context, intent)
-            }
+            context.sendBroadcast(intent)
         }
 
         fun stop(context: Context) {
