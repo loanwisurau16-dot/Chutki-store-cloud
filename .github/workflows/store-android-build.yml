@@ -230,6 +230,28 @@ jobs:
               'KeyboardType.Number',
               'parsedStockQty in 0..1_000_000',
               'onUpdateStockQty(quantity)'
+            ]],
+            ['app/src/main/java/com/example/ui/screens/ProfileTabScreen.kt', [
+              'Store Operating Hours (IST)',
+              'store_open_time_picker',
+              'store_close_time_picker',
+              'Store Icon (Customer App)',
+              'preset:grocery',
+              'preset:vegetables',
+              'preset:fruits',
+              'preset:general',
+              'openTime + "-" + closeTime',
+              'selectedStoreIcon'
+            ]],
+            ['app/src/main/java/com/example/ui/StoreViewModel.kt', [
+              'hoursPattern',
+              'hoursParts[0] == hoursParts[1]',
+              'preset:grocery',
+              'preset:vegetables',
+              'preset:fruits',
+              'preset:general',
+              '"hours" to normalizedHours',
+              '"imageUrl" to selectedStoreIcon'
             ]]
           ];
           for (const [path, tokens] of checks) {
