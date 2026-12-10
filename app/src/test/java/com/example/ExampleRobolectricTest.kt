@@ -128,8 +128,11 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithText("Fresh Potatoes (1 kg)").assertIsDisplayed()
         composeTestRule.onNodeWithText("Low Stock (4 units)").assertIsDisplayed()
 
-        composeTestRule.onNodeWithTag("stock_inc_item_1").performClick()
-        assertEquals("item_1" to 5, updatedStock)
+        composeTestRule.onNodeWithTag("inventory_stock_quantity_input_item_1")
+            .performTextClearance()
+            .performTextInput("125")
+        composeTestRule.onNodeWithTag("inventory_save_stock_item_1").performClick()
+        assertEquals("item_1" to 125, updatedStock)
 
         composeTestRule.onNodeWithTag("inventory_stock_toggle_item_1").performClick()
         assertEquals("item_1", toggledProductId)
