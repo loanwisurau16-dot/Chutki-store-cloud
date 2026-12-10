@@ -244,7 +244,7 @@ jobs:
               'selectedStoreIcon'
             ]],
             ['app/src/main/java/com/example/ui/StoreViewModel.kt', [
-              'hoursPattern',
+              'val hoursPattern = Regex("""^(?:[01]\\d|2[0-3]):[0-5]\\d-(?:[01]\\d|2[0-3]):[0-5]\\d$""")',
               'hoursParts[0] == hoursParts[1]',
               'preset:grocery',
               'preset:vegetables',
