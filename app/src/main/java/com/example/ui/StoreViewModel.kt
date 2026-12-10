@@ -1734,7 +1734,7 @@ class StoreViewModel(
         val discountPct = discountPctInput
         val discountMin = discountMinInput
         val normalizedHours = hours.trim()
-        val hoursPattern = Regex("""^(?:[01]\\d|2[0-3]):[0-5]\\d-(?:[01]\\d|2[0-3]):[0-5]\\d$""")
+        val hoursPattern = Regex("""^(?:[01]\d|2[0-3]):[0-5]\d-(?:[01]\d|2[0-3]):[0-5]\d$""")
         val hoursParts = normalizedHours.split("-")
         if (!hoursPattern.matches(normalizedHours) || hoursParts.size != 2 || hoursParts[0] == hoursParts[1]) {
             showToast("Valid and different Store opening and closing times select karein.", ToastKind.DANGER)
