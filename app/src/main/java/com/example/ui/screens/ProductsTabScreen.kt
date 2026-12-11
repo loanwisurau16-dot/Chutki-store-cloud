@@ -92,6 +92,7 @@ fun ProductsTabScreen(
     adminSettings: AdminSettings,
     commissionRules: CommissionRules,
     salesStats: Map<String, ProductSalesStat>,
+    isSavingProduct: Boolean = false,
     onSearchChange: (String) -> Unit,
     onToggleStock: (ProductItem) -> Unit,
     onSaveProduct: (
@@ -133,9 +134,12 @@ fun ProductsTabScreen(
             storeId = storeId,
             commissionRules = commissionRules,
             availableCategories = adminSettings.customCategories,
+            isSaving = isSavingProduct,
             onDismiss = {
-                showEditor = false
-                editingProduct = null
+                if (!isSavingProduct) {
+                    showEditor = false
+                    editingProduct = null
+                }
             },
             onSave = { id, name, purchaseCost, sellingPrice, commPct, ruleSource, mrp, cat, onSale, saleTag, kw, desc, img, stockQty, avail ->
                 onSaveProduct(
