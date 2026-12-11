@@ -349,6 +349,7 @@ fun PartnerConsoleScaffold(
                             adminSettings = state.adminSettings,
                             commissionRules = state.commissionRules,
                             salesStats = state.productSalesStats,
+                            isSavingProduct = state.productSaveInProgress,
                             onSearchChange = { viewModel.updateProductSearch(it) },
                             onToggleStock = { viewModel.toggleProductStock(it) },
                             onSaveProduct = { id, name, cost, sell, commPct, ruleSource, mrp, cat, onSale, saleTag, kw, desc, img, stockQty, avail, onDone ->
