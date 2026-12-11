@@ -283,6 +283,25 @@ jobs:
           }
           console.log('Add/Edit Product stock field, validation, callback, and D1 payload wiring: PASS');
           NODE
+      - name: Verify Store Add Product double-submit protection
+        shell: bash
+        run: |
+          node <<'NODE'
+          const fs = require('fs');
+          const assert = require('assert');
+          const vm = fs.readFileSync('app/src/main/java/com/example/ui/StoreViewModel.kt', 'utf8');
+          const screen = fs.readFileSync('app/src/main/java/com/example/ui/screens/ProductsTabScreen.kt', 'utf8');
+          const dialog = fs.readFileSync('app/src/main/java/com/example/ui/components/StoreCommonComponents.kt', 'utf8');
+          const scaffold = fs.readFileSync('app/src/main/java/com/example/ui/screens/PartnerConsoleScaffold.kt', 'utf8');
+          const repo = fs.readFileSync('app/src/main/java/com/example/data/CloudflareStoreRepository.kt', 'utf8');
+          assert(vm.includes('productSaveMutex.tryLock()'), 'ViewModel must synchronously reject a second submit while save is running');
+          assert(vm.includes('_productSaveInProgress.value = true') && vm.includes('productSaveMutex.unlock()'), 'Save state and lock must be released in finally');
+          assert(screen.includes('isSavingProduct: Boolean') && screen.includes('isSaving = isSavingProduct'), 'Product editor must receive saving state');
+          assert(dialog.includes('enabled = !isSaving') && dialog.includes('if (isSaving) "Saving..."'), 'Submit must disable and display Saving while request is in flight');
+          assert(scaffold.includes('isSavingProduct = state.productSaveInProgress'), 'Scaffold must feed the live save state to product editor');
+          assert(repo.includes('payload.put("request_id", requestId)'), 'Product create must send a stable idempotency key to Worker');
+          console.log('Store Add Product double-submit protection: PASS');
+          NODE
       - name: Run Store unit tests
         run: gradle --no-daemon :app:testDebugUnitTest
       - name: Upload Store unit test report
