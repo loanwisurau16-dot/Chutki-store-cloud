@@ -656,7 +656,15 @@ class CloudflareStoreRepository(context: Context) : StoreDataSource {
             put("available", itemData["available"] ?: ((existing?.optInt("available", 1) ?: 1) == 1))
             put("image_key", itemData["imageUrl"] ?: existing?.optString("image_key").orEmpty())
         }
-        if (itemId.isNullOrBlank()) api.createProduct(payload) else api.updateProduct(itemId, payload)
+        if (itemId.isNullOrBlank()) {
+            val requestId = itemData["requestId"]?.toString().orEmpty()
+            require(Regex("^[A-Za-z0-9_-]{16,64}$").matches(requestId)) {
+                "Product create request ID is missing. Please retry."
+            }
+            api.createProduct(payload.put("request_id", requestId))
+        } else {
+            api.updateProduct(itemId, payload)
+        }
     }
     override suspend fun toggleProductStock(uid: String, itemId: String, available: Boolean): Result<Unit> = apiResult {
         api.updateProductInventory(itemId, available = available)
