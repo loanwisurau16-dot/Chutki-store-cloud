@@ -319,11 +319,11 @@ class CloudflareStoreRepository(context: Context) : StoreDataSource {
                 val orders = payload.optJSONArray("orders")
                 if (orders != null) {
                     for (i in 0 until orders.length()) {
-                        val order = orders.optJSONObject(i) ?: continue
-                        val orderId = order.optString("id")
+                        val o = orders.optJSONObject(i) ?: continue
+                        val orderId = o.optString("id")
                         if (orderId.isBlank()) continue
 
-                        val itemsJson = order.optJSONArray("items")
+                        val itemsJson = o.optJSONArray("items")
                         val items = buildList {
                             if (itemsJson != null) for (j in 0 until itemsJson.length()) {
                                 val item = itemsJson.optJSONObject(j) ?: continue
@@ -338,27 +338,27 @@ class CloudflareStoreRepository(context: Context) : StoreDataSource {
 
                         pollState.orders[orderId] = StoreOrder(
                             orderId = orderId,
-                            batchGroupId = order.optString("batch_group_id").ifBlank { orderId },
-                            checkoutStoreCount = order.optInt("checkout_store_count", 1).coerceAtLeast(1),
-                            restaurantId = order.optString("store_id"),
-                            customerUid = order.optString("customer_id"),
-                            deliveryUid = order.optString("rider_id"),
-                            riderName = order.optString("rider_name"),
-                            riderPhone = order.optString("rider_phone"),
-                            riderAccepted = order.optBoolean("rider_accepted", false),
-                            riderAcceptedAt = parseTime(order.optString("rider_accepted_at")),
-                            pickupOtp = order.optString("pickup_code"),
-                            status = order.optString("status").uppercase(),
-                            paymentMode = order.optString("payment_method").uppercase(),
-                            paymentStatus = normalizeStorePaymentStatus(order.optString("payment_status")),
-                            address = order.optString("customer_address"),
-                            phone = order.optString("customer_phone"),
-                            subtotalAmount = order.optLong("subtotal_paise") / 100.0,
-                            totalAmount = order.optLong("total_paise") / 100.0,
-                            createdAt = parseTime(order.optString("created_at")),
-                            updatedAt = parseTime(order.optString("updated_at")),
+                            batchGroupId = o.optString("batch_group_id").ifBlank { orderId },
+                            checkoutStoreCount = o.optInt("checkout_store_count", 1).coerceAtLeast(1),
+                            restaurantId = o.optString("store_id"),
+                            customerUid = o.optString("customer_id"),
+                            deliveryUid = o.optString("rider_id"),
+                            riderName = o.optString("rider_name"),
+                            riderPhone = o.optString("rider_phone"),
+                            riderAccepted = o.optBoolean("rider_accepted", false),
+                            riderAcceptedAt = parseTime(o.optString("rider_accepted_at")),
+                            pickupOtp = o.optString("pickup_code"),
+                            status = o.optString("status").uppercase(),
+                            paymentMode = o.optString("payment_method").uppercase(),
+                            paymentStatus = normalizeStorePaymentStatus(o.optString("payment_status")),
+                            address = o.optString("customer_address"),
+                            phone = o.optString("customer_phone"),
+                            subtotalAmount = o.optLong("subtotal_paise") / 100.0,
+                            totalAmount = o.optLong("total_paise") / 100.0,
+                            createdAt = parseTime(o.optString("created_at")),
+                            updatedAt = parseTime(o.optString("updated_at")),
                             items = items,
-                            cancelReason = order.optString("cancel_reason")
+                            cancelReason = o.optString("cancel_reason")
                         )
                     }
                 }
