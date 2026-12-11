@@ -278,21 +278,29 @@ class CloudflareStoreRepository(context: Context) : StoreDataSource {
         uid: String,
         pollIntervalMs: Long
     ): Flow<List<StoreOrder>> = flow {
-        // Keep a per-subscription D1 version. Unchanged polls transfer only this
-        // small token; the current order list remains on screen and KOT alerts
-        // continue using the existing 2-second foreground cadence.
-        var orderVersion: Long? = null
+        // Each subscription starts with one full snapshot, then merges only order
+        // rows changed since the last durable D1 cursor. The 2-second cadence stays.
+        var orderCursor: Long? = null
+        val orderCache = LinkedHashMap<String, StoreOrder>()
+
         while (true) {
             val pollStartedAtMs = System.currentTimeMillis()
-            val payload = runCatching { api.getOrders(orderVersion) }.getOrNull()
-            if (payload != null && !payload.optBoolean("not_modified", false)) {
-                val orders = payload.optJSONArray("orders")
-                if (orders != null) {
-                    val responseVersion = payload.optLong("version", -1L)
-                    if (responseVersion >= 0L) orderVersion = responseVersion
-                    emit(buildList {
+            val payload = runCatching { api.getOrders(orderCursor) }.getOrNull()
+            if (payload != null) {
+                val responseCursor = payload.optLong("cursor", -1L)
+                if (payload.optBoolean("not_modified", false)) {
+                    if (responseCursor >= 0L) orderCursor = responseCursor
+                } else {
+                    val isDelta = payload.optBoolean("is_delta", false)
+                    if (!isDelta) orderCache.clear()
+
+                    val orders = payload.optJSONArray("orders")
+                    if (orders != null) {
                         for (i in 0 until orders.length()) {
                             val o = orders.optJSONObject(i) ?: continue
+                            val orderId = o.optString("id")
+                            if (orderId.isBlank()) continue
+
                             val itemsJson = o.optJSONArray("items")
                             val items = buildList {
                                 if (itemsJson != null) for (j in 0 until itemsJson.length()) {
@@ -305,9 +313,10 @@ class CloudflareStoreRepository(context: Context) : StoreDataSource {
                                     ))
                                 }
                             }
-                            add(StoreOrder(
-                                orderId = o.optString("id"),
-                                batchGroupId = o.optString("batch_group_id").ifBlank { o.optString("id") },
+
+                            orderCache[orderId] = StoreOrder(
+                                orderId = orderId,
+                                batchGroupId = o.optString("batch_group_id").ifBlank { orderId },
                                 checkoutStoreCount = o.optInt("checkout_store_count", 1).coerceAtLeast(1),
                                 restaurantId = o.optString("store_id"),
                                 customerUid = o.optString("customer_id"),
@@ -328,18 +337,25 @@ class CloudflareStoreRepository(context: Context) : StoreDataSource {
                                 updatedAt = parseTime(o.optString("updated_at")),
                                 items = items,
                                 cancelReason = o.optString("cancel_reason")
-                            ))
+                            )
                         }
-                    })
+                    }
+
+                    val removedIds = payload.optJSONArray("removed_order_ids")
+                    if (removedIds != null) {
+                        for (i in 0 until removedIds.length()) {
+                            val removedId = removedIds.optString(i)
+                            if (removedId.isNotBlank()) orderCache.remove(removedId)
+                        }
+                    }
+
+                    if (responseCursor >= 0L) orderCursor = responseCursor
+                    emit(orderCache.values
+                        .sortedByDescending { it.createdAt }
+                        .take(100))
                 }
-            } else if (payload != null) {
-                // The server confirms no order row changed; don't emit a duplicate
-                // list or trigger an unnecessary Compose recomposition.
-                val responseVersion = payload.optLong("version", -1L)
-                if (responseVersion >= 0L) orderVersion = responseVersion
             }
-            // Keep live discovery quick. D1 checks a tiny version row for unchanged
-            // polls and fetches the full snapshot only after an order change.
+
             val elapsedMs = System.currentTimeMillis() - pollStartedAtMs
             delay((pollIntervalMs - elapsedMs).coerceAtLeast(MIN_ORDERS_POLL_DELAY_MS))
         }
