@@ -1294,29 +1294,65 @@ class StoreViewModel(
             "updatedAt" to now
         )
 
+        if (!productSaveMutex.tryLock()) {
+            showToast("Product save already chal raha hai. Please wait.", ToastKind.INFO)
+            return
+        }
+        if (itemId.isNullOrBlank()) {
+            payload["requestId"] = resolveProductCreateRequestId(payload)
+        }
+        _productSaveInProgress.value = true
+
         viewModelScope.launch {
-            if (galleryDataUrl != null) {
-                repo.uploadProductImage(galleryDataUrl).onSuccess { uploadedUrl ->
-                    payload["imageUrl"] = uploadedUrl
+            try {
+                if (galleryDataUrl != null) {
+                    repo.uploadProductImage(galleryDataUrl).onSuccess { uploadedUrl ->
+                        payload["imageUrl"] = uploadedUrl
+                        saveProductPayload(state.uid, itemId, payload, onDone)
+                    }.onFailure { error ->
+                        showToast("Product photo upload failed: ${error.localizedMessage}", ToastKind.DANGER)
+                    }
+                } else {
+                    if (cleanImg.length > 500 || !cleanImg.startsWith("https://")) {
+                        showToast("Valid HTTPS image URL dalein.", ToastKind.DANGER)
+                        return@launch
+                    }
+                    payload["imageUrl"] = cleanImg
                     saveProductPayload(state.uid, itemId, payload, onDone)
-                }.onFailure { error ->
-                    showToast("Product photo upload failed: ${error.localizedMessage}", ToastKind.DANGER)
                 }
-            } else {
-                if (cleanImg.length > 500 || !cleanImg.startsWith("https://")) {
-                    showToast("Valid HTTPS image URL dalein.", ToastKind.DANGER)
-                    return@launch
-                }
-                payload["imageUrl"] = cleanImg
-                saveProductPayload(state.uid, itemId, payload, onDone)
+            } catch (error: Exception) {
+                showToast("Product save failed: ${error.localizedMessage}", ToastKind.DANGER)
+            } finally {
+                _productSaveInProgress.value = false
+                productSaveMutex.unlock()
             }
         }
     }
 
+    private fun resolveProductCreateRequestId(payload: Map<String, Any>): String {
+        // Keep the same key for a retry of the same form payload, but issue a new
+        // key when the Store changes any product field or starts a fresh Add flow.
+        val stablePayload = payload.toSortedMap()
+            .filterKeys { it != "lastUpdated" && it != "updatedAt" && it != "requestId" }
+            .entries.joinToString("\\n") { "${it.key}=${it.value}" }
+        val fingerprint = MessageDigest.getInstance("SHA-256")
+            .digest(stablePayload.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+        if (fingerprint != lastProductCreateFingerprint || lastProductCreateRequestId.isNullOrBlank()) {
+            lastProductCreateFingerprint = fingerprint
+            lastProductCreateRequestId = UUID.randomUUID().toString()
+        }
+        return lastProductCreateRequestId!!
+    }
+
     private suspend fun saveProductPayload(uid: String, itemId: String?, payload: Map<String, Any>, onDone: () -> Unit) {
         repo.saveProduct(uid, itemId, payload).onSuccess {
-                onDone()
-                showToast("Product & earnings saved for Admin verification!", ToastKind.SUCCESS)
+            if (itemId.isNullOrBlank() && payload["requestId"] == lastProductCreateRequestId) {
+                lastProductCreateFingerprint = null
+                lastProductCreateRequestId = null
+            }
+            onDone()
+            showToast("Product & earnings saved for Admin verification!", ToastKind.SUCCESS)
         }.onFailure {
             showToast("Save failed: ${it.localizedMessage}", ToastKind.DANGER)
         }
