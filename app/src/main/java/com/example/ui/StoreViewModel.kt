@@ -47,6 +47,8 @@ import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
+import java.security.MessageDigest
+import java.util.UUID
 import kotlinx.coroutines.sync.withLock
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.max
@@ -81,6 +83,7 @@ data class StoreUiState(
     val authLockoutSeconds: Int = 0,
     val soundEnabled: Boolean = true,
     val productSearchQuery: String = "",
+    val productSaveInProgress: Boolean = false,
     val securityConfig: SecurityShieldConfig = SecurityShieldConfig(),
     val orderRiskAssessments: Map<String, OrderRiskAssessment> = emptyMap(),
     val securityPosture: SecurityPosture = SecurityPosture(),
@@ -131,6 +134,7 @@ class StoreViewModel(
     private val _showSecurityShield = MutableStateFlow(false)
     private val _soundEnabled = MutableStateFlow(true)
     private val _productSearch = MutableStateFlow("")
+    private val _productSaveInProgress = MutableStateFlow(false)
     private val _authLoading = MutableStateFlow(false)
     private val _authError = MutableStateFlow("")
     private val _authSuccessMessage = MutableStateFlow("")
@@ -145,6 +149,10 @@ class StoreViewModel(
     private val _inventoryOptimisticPatches = MutableStateFlow<Map<String, InventoryOptimisticPatch>>(emptyMap())
     // Serialize per-product writes so rapid taps cannot reorder stock/listing values in D1.
     private val inventoryMutationLocks = ConcurrentHashMap<String, Mutex>()
+    // A single in-flight Product save lock blocks rapid duplicate taps before Compose recomposes.
+    private val productSaveMutex = Mutex()
+    private var lastProductCreateFingerprint: String? = null
+    private var lastProductCreateRequestId: String? = null
     private val alertedKotOrderIds = mutableSetOf<String>()
     private var failedLoginAttempts = 0
 
@@ -292,7 +300,8 @@ class StoreViewModel(
         val authLockoutSeconds: Int,
         val securityConfig: SecurityShieldConfig,
         val safeMarkedOrderIds: Set<String>,
-        val runtimeTamper: Pair<Boolean, List<String>>
+        val runtimeTamper: Pair<Boolean, List<String>>,
+        val productSaveInProgress: Boolean
     )
 
     private data class UiRiskBundle(
@@ -308,8 +317,8 @@ class StoreViewModel(
         combine(_productSearch, _authLoading, _authError, _authSuccessMessage, _resendCooldownSeconds) { search, loading, err, successMsg, resendCd ->
             listOf(search, loading, err, successMsg, resendCd)
         },
-        combine(_authLockoutSeconds, _securityConfig, _safeMarkedOrderIds, _runtimeTamperState) { lockout, cfg, safeIds, tamper ->
-            listOf(lockout, cfg, safeIds, tamper)
+        combine(_authLockoutSeconds, _securityConfig, _safeMarkedOrderIds, _runtimeTamperState, _productSaveInProgress) { lockout, cfg, safeIds, tamper, productSaving ->
+            listOf(lockout, cfg, safeIds, tamper, productSaving)
         }
     ) { left, right, sec ->
         @Suppress("UNCHECKED_CAST")
@@ -327,7 +336,8 @@ class StoreViewModel(
             authLockoutSeconds = sec[0] as Int,
             securityConfig = sec[1] as SecurityShieldConfig,
             safeMarkedOrderIds = sec[2] as Set<String>,
-            runtimeTamper = sec[3] as Pair<Boolean, List<String>>
+            runtimeTamper = sec[3] as Pair<Boolean, List<String>>,
+            productSaveInProgress = sec[4] as Boolean
         )
     }
 
@@ -572,6 +582,7 @@ class StoreViewModel(
             authLockoutSeconds = controls.authLockoutSeconds,
             soundEnabled = controls.sound,
             productSearchQuery = controls.search,
+            productSaveInProgress = controls.productSaveInProgress,
             activeToast = toast,
             pickupCodeNotices = if (withInventory.isAuthenticated && withInventory.storeProfile.approved) pickupCodeNotices else emptyList()
         )
