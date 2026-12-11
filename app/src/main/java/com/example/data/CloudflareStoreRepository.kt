@@ -278,52 +278,68 @@ class CloudflareStoreRepository(context: Context) : StoreDataSource {
         uid: String,
         pollIntervalMs: Long
     ): Flow<List<StoreOrder>> = flow {
+        // Keep a per-subscription D1 version. Unchanged polls transfer only this
+        // small token; the current order list remains on screen and KOT alerts
+        // continue using the existing 2-second foreground cadence.
+        var orderVersion: Long? = null
         while (true) {
             val pollStartedAtMs = System.currentTimeMillis()
-            val orders = runCatching { api.getOrders().optJSONArray("orders") }.getOrNull()
-            if (orders != null) emit(buildList {
-                for (i in 0 until orders.length()) {
-                    val o = orders.optJSONObject(i) ?: continue
-                    val itemsJson = o.optJSONArray("items")
-                    val items = buildList {
-                        if (itemsJson != null) for (j in 0 until itemsJson.length()) {
-                            val item = itemsJson.optJSONObject(j) ?: continue
-                            add(OrderItem(
-                                itemId = item.optString("product_id"),
-                                name = item.optString("product_name"),
-                                qty = item.optInt("quantity", 1),
-                                price = item.optLong("unit_price_paise") / 100.0
+            val payload = runCatching { api.getOrders(orderVersion) }.getOrNull()
+            if (payload != null && !payload.optBoolean("not_modified", false)) {
+                val orders = payload.optJSONArray("orders")
+                if (orders != null) {
+                    val responseVersion = payload.optLong("version", -1L)
+                    if (responseVersion >= 0L) orderVersion = responseVersion
+                    emit(buildList {
+                        for (i in 0 until orders.length()) {
+                            val o = orders.optJSONObject(i) ?: continue
+                            val itemsJson = o.optJSONArray("items")
+                            val items = buildList {
+                                if (itemsJson != null) for (j in 0 until itemsJson.length()) {
+                                    val item = itemsJson.optJSONObject(j) ?: continue
+                                    add(OrderItem(
+                                        itemId = item.optString("product_id"),
+                                        name = item.optString("product_name"),
+                                        qty = item.optInt("quantity", 1),
+                                        price = item.optLong("unit_price_paise") / 100.0
+                                    ))
+                                }
+                            }
+                            add(StoreOrder(
+                                orderId = o.optString("id"),
+                                batchGroupId = o.optString("batch_group_id").ifBlank { o.optString("id") },
+                                checkoutStoreCount = o.optInt("checkout_store_count", 1).coerceAtLeast(1),
+                                restaurantId = o.optString("store_id"),
+                                customerUid = o.optString("customer_id"),
+                                deliveryUid = o.optString("rider_id"),
+                                riderName = o.optString("rider_name"),
+                                riderPhone = o.optString("rider_phone"),
+                                riderAccepted = o.optBoolean("rider_accepted", false),
+                                riderAcceptedAt = parseTime(o.optString("rider_accepted_at")),
+                                pickupOtp = o.optString("pickup_code"),
+                                status = o.optString("status").uppercase(),
+                                paymentMode = o.optString("payment_method").uppercase(),
+                                paymentStatus = normalizeStorePaymentStatus(o.optString("payment_status")),
+                                address = o.optString("customer_address"),
+                                phone = o.optString("customer_phone"),
+                                subtotalAmount = o.optLong("subtotal_paise") / 100.0,
+                                totalAmount = o.optLong("total_paise") / 100.0,
+                                createdAt = parseTime(o.optString("created_at")),
+                                updatedAt = parseTime(o.optString("updated_at")),
+                                items = items,
+                                cancelReason = o.optString("cancel_reason")
                             ))
                         }
-                    }
-                    add(StoreOrder(
-                        orderId = o.optString("id"),
-                        batchGroupId = o.optString("batch_group_id").ifBlank { o.optString("id") },
-                        checkoutStoreCount = o.optInt("checkout_store_count", 1).coerceAtLeast(1),
-                        restaurantId = o.optString("store_id"),
-                        customerUid = o.optString("customer_id"),
-                        deliveryUid = o.optString("rider_id"),
-                        riderName = o.optString("rider_name"),
-                        riderPhone = o.optString("rider_phone"),
-                        riderAccepted = o.optBoolean("rider_accepted", false),
-                        riderAcceptedAt = parseTime(o.optString("rider_accepted_at")),
-                        pickupOtp = o.optString("pickup_code"),
-                        status = o.optString("status").uppercase(),
-                        paymentMode = o.optString("payment_method").uppercase(),
-                        paymentStatus = normalizeStorePaymentStatus(o.optString("payment_status")),
-                        address = o.optString("customer_address"),
-                        phone = o.optString("customer_phone"),
-                        subtotalAmount = o.optLong("subtotal_paise") / 100.0,
-                        totalAmount = o.optLong("total_paise") / 100.0,
-                        createdAt = parseTime(o.optString("created_at")),
-                        updatedAt = parseTime(o.optString("updated_at")),
-                        items = items,
-                        cancelReason = o.optString("cancel_reason")
-                    ))
+                    })
                 }
-            })
-            // Keep a fixed target cadence. Slow API responses do not add another
-            // full polling interval, but always leave a small backoff after a slow call.
+            } else if (payload != null) {
+                // The server confirms no order row changed; don't emit a duplicate
+                // list or trigger an unnecessary Compose recomposition.
+                val responseVersion = payload.optLong("version", -1L)
+                if (responseVersion >= 0L) orderVersion = responseVersion
+            }
+            // Keep live discovery quick. D1 checks a tiny version row for unchanged
+            // polls and fetches the full snapshot only after an order change.
             val elapsedMs = System.currentTimeMillis() - pollStartedAtMs
             delay((pollIntervalMs - elapsedMs).coerceAtLeast(MIN_ORDERS_POLL_DELAY_MS))
         }
