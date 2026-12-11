@@ -101,6 +101,7 @@ class CloudflareStoreRepository(context: Context) : StoreDataSource {
                 if (!api.isSignedIn) {
                     // Preserve the pending email-verification gate while there is no JWT yet.
                     if (!sessionState.value.requiresEmailVerification) {
+                        StoreOrderPollingCache.clear(sessionState.value.uid)
                         sessionState.value = AuthSession()
                     }
                 } else {
@@ -125,12 +126,14 @@ class CloudflareStoreRepository(context: Context) : StoreDataSource {
                     sessionResult.onFailure { error ->
                         // A timeout/offline response is not proof that the JWT expired.
                         if (error is ChutkiApiException && error.httpStatus == 401) {
+                            StoreOrderPollingCache.clear(sessionState.value.uid)
                             api.signOut()
                             sessionState.value = AuthSession()
                         } else if (error is ChutkiApiException &&
                             error.httpStatus == 403 &&
                             error.code == "EMAIL_VERIFICATION_REQUIRED") {
                             val email = sessionState.value.email.ifBlank { api.signedInEmail }
+                            StoreOrderPollingCache.clear(sessionState.value.uid)
                             api.signOut()
                             sessionState.value = AuthSession(
                                 email = email,
@@ -231,6 +234,7 @@ class CloudflareStoreRepository(context: Context) : StoreDataSource {
     }
 
     override fun signOut() {
+        StoreOrderPollingCache.clear(sessionState.value.uid)
         api.signOut()
         sessionState.value = AuthSession()
     }
@@ -278,83 +282,101 @@ class CloudflareStoreRepository(context: Context) : StoreDataSource {
         uid: String,
         pollIntervalMs: Long
     ): Flow<List<StoreOrder>> = flow {
-        // Each subscription starts with one full snapshot, then merges only order
-        // rows changed since the last durable D1 cursor. The 2-second cadence stays.
-        var orderCursor: Long? = null
-        val orderCache = LinkedHashMap<String, StoreOrder>()
+        // Foreground UI and background notification service use separate repository
+        // instances. Reuse one process-local cursor + order snapshot per Store UID,
+        // so lifecycle restarts do not trigger another full 100-order D1 snapshot.
+        val pollState = StoreOrderPollingCache.forUid(uid)
+        val cachedSnapshot = pollState.mutex.withLock {
+            if (pollState.initialized) pollState.snapshot() else null
+        }
+        if (cachedSnapshot != null) emit(cachedSnapshot)
 
         while (true) {
             val pollStartedAtMs = System.currentTimeMillis()
-            val payload = runCatching { api.getOrders(orderCursor) }.getOrNull()
-            if (payload != null) {
+            val updatedSnapshot = pollState.mutex.withLock {
+                val now = System.currentTimeMillis()
+                // Prevent the foreground/background handoff from issuing two
+                // requests for the same Store cursor at nearly the same time.
+                if (pollState.initialized &&
+                    now - pollState.lastSuccessfulPollAtMs < MIN_SHARED_ORDER_POLL_INTERVAL_MS
+                ) {
+                    return@withLock null
+                }
+
+                val payload = runCatching { api.getOrders(pollState.cursor) }.getOrNull()
+                    ?: return@withLock null
+                pollState.lastSuccessfulPollAtMs = System.currentTimeMillis()
+
                 val responseCursor = payload.optLong("cursor", -1L)
                 if (payload.optBoolean("not_modified", false)) {
-                    if (responseCursor >= 0L) orderCursor = responseCursor
-                } else {
-                    val isDelta = payload.optBoolean("is_delta", false)
-                    if (!isDelta) orderCache.clear()
-
-                    val orders = payload.optJSONArray("orders")
-                    if (orders != null) {
-                        for (i in 0 until orders.length()) {
-                            val o = orders.optJSONObject(i) ?: continue
-                            val orderId = o.optString("id")
-                            if (orderId.isBlank()) continue
-
-                            val itemsJson = o.optJSONArray("items")
-                            val items = buildList {
-                                if (itemsJson != null) for (j in 0 until itemsJson.length()) {
-                                    val item = itemsJson.optJSONObject(j) ?: continue
-                                    add(OrderItem(
-                                        itemId = item.optString("product_id"),
-                                        name = item.optString("product_name"),
-                                        qty = item.optInt("quantity", 1),
-                                        price = item.optLong("unit_price_paise") / 100.0
-                                    ))
-                                }
-                            }
-
-                            orderCache[orderId] = StoreOrder(
-                                orderId = orderId,
-                                batchGroupId = o.optString("batch_group_id").ifBlank { orderId },
-                                checkoutStoreCount = o.optInt("checkout_store_count", 1).coerceAtLeast(1),
-                                restaurantId = o.optString("store_id"),
-                                customerUid = o.optString("customer_id"),
-                                deliveryUid = o.optString("rider_id"),
-                                riderName = o.optString("rider_name"),
-                                riderPhone = o.optString("rider_phone"),
-                                riderAccepted = o.optBoolean("rider_accepted", false),
-                                riderAcceptedAt = parseTime(o.optString("rider_accepted_at")),
-                                pickupOtp = o.optString("pickup_code"),
-                                status = o.optString("status").uppercase(),
-                                paymentMode = o.optString("payment_method").uppercase(),
-                                paymentStatus = normalizeStorePaymentStatus(o.optString("payment_status")),
-                                address = o.optString("customer_address"),
-                                phone = o.optString("customer_phone"),
-                                subtotalAmount = o.optLong("subtotal_paise") / 100.0,
-                                totalAmount = o.optLong("total_paise") / 100.0,
-                                createdAt = parseTime(o.optString("created_at")),
-                                updatedAt = parseTime(o.optString("updated_at")),
-                                items = items,
-                                cancelReason = o.optString("cancel_reason")
-                            )
-                        }
-                    }
-
-                    val removedIds = payload.optJSONArray("removed_order_ids")
-                    if (removedIds != null) {
-                        for (i in 0 until removedIds.length()) {
-                            val removedId = removedIds.optString(i)
-                            if (removedId.isNotBlank()) orderCache.remove(removedId)
-                        }
-                    }
-
-                    if (responseCursor >= 0L) orderCursor = responseCursor
-                    emit(orderCache.values
-                        .sortedByDescending { it.createdAt }
-                        .take(100))
+                    if (responseCursor >= 0L) pollState.cursor = responseCursor
+                    return@withLock null
                 }
+
+                val isDelta = payload.optBoolean("is_delta", false)
+                if (!isDelta) pollState.orders.clear()
+
+                val orders = payload.optJSONArray("orders")
+                if (orders != null) {
+                    for (i in 0 until orders.length()) {
+                        val o = orders.optJSONObject(i) ?: continue
+                        val orderId = o.optString("id")
+                        if (orderId.isBlank()) continue
+
+                        val itemsJson = o.optJSONArray("items")
+                        val items = buildList {
+                            if (itemsJson != null) for (j in 0 until itemsJson.length()) {
+                                val item = itemsJson.optJSONObject(j) ?: continue
+                                add(OrderItem(
+                                    itemId = item.optString("product_id"),
+                                    name = item.optString("product_name"),
+                                    qty = item.optInt("quantity", 1),
+                                    price = item.optLong("unit_price_paise") / 100.0
+                                ))
+                            }
+                        }
+
+                        pollState.orders[orderId] = StoreOrder(
+                            orderId = orderId,
+                            batchGroupId = o.optString("batch_group_id").ifBlank { orderId },
+                            checkoutStoreCount = o.optInt("checkout_store_count", 1).coerceAtLeast(1),
+                            restaurantId = o.optString("store_id"),
+                            customerUid = o.optString("customer_id"),
+                            deliveryUid = o.optString("rider_id"),
+                            riderName = o.optString("rider_name"),
+                            riderPhone = o.optString("rider_phone"),
+                            riderAccepted = o.optBoolean("rider_accepted", false),
+                            riderAcceptedAt = parseTime(o.optString("rider_accepted_at")),
+                            pickupOtp = o.optString("pickup_code"),
+                            status = o.optString("status").uppercase(),
+                            paymentMode = o.optString("payment_method").uppercase(),
+                            paymentStatus = normalizeStorePaymentStatus(o.optString("payment_status")),
+                            address = o.optString("customer_address"),
+                            phone = o.optString("customer_phone"),
+                            subtotalAmount = o.optLong("subtotal_paise") / 100.0,
+                            totalAmount = o.optLong("total_paise") / 100.0,
+                            createdAt = parseTime(o.optString("created_at")),
+                            updatedAt = parseTime(o.optString("updated_at")),
+                            items = items,
+                            cancelReason = o.optString("cancel_reason")
+                        )
+                    }
+                }
+
+                val removedIds = payload.optJSONArray("removed_order_ids")
+                if (removedIds != null) {
+                    for (i in 0 until removedIds.length()) {
+                        val removedId = removedIds.optString(i)
+                        if (removedId.isNotBlank()) pollState.orders.remove(removedId)
+                    }
+                }
+
+                if (responseCursor >= 0L) pollState.cursor = responseCursor
+                pollState.initialized = true
+                pollState.snapshot()
             }
+
+            if (updatedSnapshot != null) emit(updatedSnapshot)
 
             val elapsedMs = System.currentTimeMillis() - pollStartedAtMs
             delay((pollIntervalMs - elapsedMs).coerceAtLeast(MIN_ORDERS_POLL_DELAY_MS))
@@ -697,6 +719,7 @@ class CloudflareStoreRepository(context: Context) : StoreDataSource {
         private const val ORDERS_POLL_MS = 2_000L
         private const val BACKGROUND_ORDERS_POLL_MS = 5_000L
         private const val MIN_ORDERS_POLL_DELAY_MS = 250L
+        private const val MIN_SHARED_ORDER_POLL_INTERVAL_MS = 500L
         private const val PROFILE_POLL_MS = 30_000L
         private const val CATALOG_POLL_MS = 20_000L
         private const val SECURITY_POLL_MS = 30_000L
