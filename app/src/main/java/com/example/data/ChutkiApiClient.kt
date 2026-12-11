@@ -152,7 +152,14 @@ class ChutkiApiClient(context: Context) {
     suspend fun updateStoreProfile(payload: JSONObject): JSONObject =
         put("/api/store/profile", payload).also { invalidateReadCache("/api/store/profile") }
 
-    suspend fun getOrders(): JSONObject = get("/api/store/orders")
+    suspend fun getOrders(sinceVersion: Long? = null): JSONObject =
+        if (sinceVersion == null) {
+            get("/api/store/orders")
+        } else {
+            withContext(Dispatchers.IO) {
+                request("GET", "/api/store/orders?since=$sinceVersion")
+            }
+        }
 
     suspend fun updateOrderStatus(orderId: String, status: String): JSONObject =
         post(
