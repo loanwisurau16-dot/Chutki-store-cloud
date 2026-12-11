@@ -713,6 +713,7 @@ fun ProductEditorDialog(
     commissionRules: CommissionRules,
     availableCategories: List<CustomCategory>,
     onDismiss: () -> Unit,
+    isSaving: Boolean = false,
     onSave: (
         itemId: String?,
         name: String,
@@ -733,7 +734,7 @@ fun ProductEditorDialog(
     onToast: (String, ToastKind) -> Unit
 ) {
     Dialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { if (!isSaving) onDismiss() },
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
         ProductEditorFormContent(
@@ -742,6 +743,7 @@ fun ProductEditorDialog(
             commissionRules = commissionRules,
             availableCategories = availableCategories,
             onDismiss = onDismiss,
+            isSaving = isSaving,
             onSave = onSave,
             onToast = onToast
         )
@@ -756,6 +758,7 @@ fun ProductEditorFormContent(
     commissionRules: CommissionRules,
     availableCategories: List<CustomCategory>,
     onDismiss: () -> Unit,
+    isSaving: Boolean = false,
     onSave: (
         itemId: String?,
         name: String,
@@ -1255,6 +1258,7 @@ fun ProductEditorFormContent(
                 OutlinedButton(
                     onClick = onDismiss,
                     border = BorderStroke(1.dp, BorderSlate),
+                    enabled = !isSaving,
                     modifier = Modifier
                         .weight(1f)
                         .height(48.dp)
@@ -1291,7 +1295,8 @@ fun ProductEditorFormContent(
                             )
                         }
                     },
-                    // Keep the action visibly clickable; explain validation failures on tap.
+                    enabled = !isSaving,
+                    // Repeated taps are blocked while the ViewModel is saving.
                     colors = ButtonDefaults.buttonColors(
                         containerColor = FreshGreen,
                         contentColor = Color.White
@@ -1301,7 +1306,10 @@ fun ProductEditorFormContent(
                         .height(48.dp)
                         .testTag("submit_product_button")
                 ) {
-                    Text("Submit for Verify", fontWeight = FontWeight.ExtraBold)
+                    Text(
+                        if (isSaving) "Saving..." else "Submit for Verify",
+                        fontWeight = FontWeight.ExtraBold
+                    )
                 }
             }
         }
