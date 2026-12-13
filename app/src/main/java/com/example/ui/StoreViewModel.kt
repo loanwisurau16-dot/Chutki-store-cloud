@@ -1190,8 +1190,12 @@ class StoreViewModel(
                     repo.syncOrderEarningsLedger(reversedEntry)
                 }
                 showToast("Order rejected & earnings reversed.", ToastKind.DANGER)
-            }.onFailure {
-                showToast("Failed to reject order.", ToastKind.DANGER)
+            }.onFailure { error ->
+                val detail = error.message?.trim().orEmpty()
+                showToast(
+                    if (detail.isNotBlank()) "Failed to reject order: $detail" else "Failed to reject order. Please refresh and retry.",
+                    ToastKind.DANGER
+                )
             }
         }
     }
