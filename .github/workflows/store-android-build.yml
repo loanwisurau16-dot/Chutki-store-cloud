@@ -5,6 +5,16 @@ on:
     branches: [main]
   push:
     branches: [main, store-cloudflare-d1-migration]
+    paths:
+      - 'app/**'
+      - 'gradle/**'
+      - 'build.gradle.kts'
+      - 'settings.gradle.kts'
+      - 'gradle.properties'
+      - 'gradlew'
+      - 'gradlew.bat'
+      - '.env.example'
+      - 'metadata.json'
   workflow_dispatch:
 
 permissions:
