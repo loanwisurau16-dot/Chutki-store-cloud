@@ -4,7 +4,6 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
 import android.content.Context
-import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
@@ -31,10 +30,8 @@ import java.util.concurrent.atomic.AtomicReference
  */
 object AppUpdateChecker {
     private const val TAG = "ChutkiAppUpdate"
-    private const val UPDATE_HOST = "chutki-api.nurhussainpramanik15.workers.dev"
     private const val MANIFEST_URL =
         "https://chutki-api.nurhussainpramanik15.workers.dev/api/app-updates/store/manifest"
-    private const val DOWNLOAD_PATH = "/api/app-updates/store/download"
     private const val MIME_APK = "application/vnd.android.package-archive"
     private const val PREFS_NAME = "chutki_store_app_update"
     private const val KEY_PENDING_APK = "pending_apk_path"
