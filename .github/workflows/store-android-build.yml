@@ -367,14 +367,16 @@ jobs:
         if: github.event_name == 'push' && github.ref == 'refs/heads/main' && success()
         run: |
           cp app/build/outputs/apk/debug/app-debug.apk Chutki-Store.apk
+          APK_SHA256="$(sha256sum Chutki-Store.apk | awk '{print $1}')"
           cat > update.json <<EOF
           {
             "app": "store",
             "packageName": "com.chutki.store",
             "versionCode": ${GITHUB_RUN_NUMBER},
             "versionName": "1.1.${GITHUB_RUN_NUMBER}",
-            "downloadUrl": "https://github.com/loanwisurau16-dot/Chutki-store-cloud/releases/latest/download/Chutki-Store.apk",
-            "releaseNotes": "Chutki Store app update",
+            "downloadUrl": "https://chutki-api.nurhussainpramanik15.workers.dev/api/app-updates/store/download",
+            "apkSha256": "$APK_SHA256",
+            "releaseNotes": "Chutki Store update with secure in-app download and installation.",
             "forceUpdate": false
           }
           EOF
