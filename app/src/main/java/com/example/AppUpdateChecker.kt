@@ -3,6 +3,7 @@ package com.example
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
+import android.content.Context
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
@@ -105,7 +106,7 @@ object AppUpdateChecker {
      * "Install unknown apps" permission screen.
      */
     fun resumePendingInstall(activity: Activity) {
-        val prefs = activity.getSharedPreferences(PREFS_NAME, Activity.MODE_PRIVATE)
+        val prefs = activity.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val path = prefs.getString(KEY_PENDING_APK, null) ?: return
         val apk = File(path)
         if (!apk.isFile || apk.length() <= 0L) {
@@ -212,7 +213,7 @@ object AppUpdateChecker {
                 }
                 if (downloaded <= 0L) error("The update server returned an empty APK.")
 
-                val actualSha256 = digest.digest().joinToString("") { "%02x".format(it) }
+                val actualSha256 = digest.digest().joinToString("") { "%02x".format(it.toInt() and 0xff) }
                 if (expectedSha256.isNotBlank() &&
                     !actualSha256.equals(expectedSha256.removePrefix("sha256:"), ignoreCase = true)
                 ) {
@@ -344,5 +345,7 @@ internal fun isTrustedStoreUpdateDownloadUrl(value: String): Boolean = runCatchi
         parsed.host.equals("chutki-api.nurhussainpramanik15.workers.dev", ignoreCase = true) &&
         parsed.path == "/api/app-updates/store/download" &&
         parsed.userInfo == null &&
-        parsed.port == -1
+        parsed.port == -1 &&
+        parsed.query == null &&
+        parsed.ref == null
 }.getOrDefault(false)
