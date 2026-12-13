@@ -636,7 +636,30 @@ class CloudflareStoreRepository(context: Context) : StoreDataSource {
             else -> throw UnsupportedOperationException("This order transition is Admin/Rider controlled.")
         }
     }
-    override suspend fun rejectOrder(orderId: String, reason: String): Result<Unit> = apiResult { api.rejectOrder(orderId, reason) }
+    override suspend fun rejectOrder(orderId: String, reason: String): Result<Unit> = runCatching {
+        try {
+            api.rejectOrder(orderId, reason)
+        } catch (requestError: Exception) {
+            // A timeout or duplicate request can arrive after the Worker committed
+            // the cancellation. Confirm the authoritative Store-owned cancellation
+            // before telling the operator that rejection failed.
+            val committed = runCatching {
+                val orders = api.getOrdersFresh().optJSONArray("orders")
+                (0 until (orders?.length() ?: 0))
+                    .mapNotNull { orders?.optJSONObject(it) }
+                    .firstOrNull { it.optString("id") == orderId }
+                    ?.let { order ->
+                        isCommittedStoreOrderRejection(
+                            status = order.optString("status"),
+                            cancelledBy = order.optString("cancelled_by"),
+                            cancelReason = order.optString("cancel_reason"),
+                            requestedReason = reason
+                        )
+                    } == true
+            }.getOrDefault(false)
+            if (!committed) throw requestError
+        }
+    }
 
     override suspend fun reportOrderSpam(orderId: String, storeId: String, customerUid: String, phone: String, reason: String, riskScore: Int): Result<Unit> = apiResult {
         api.reportOrderSpam(orderId, customerUid, phone, reason, riskScore)
