@@ -37,6 +37,11 @@ import com.example.util.StoreUtils
 class MainActivity : ComponentActivity() {
     private var monitoringStoreUid: String? = null
 
+    override fun onResume() {
+        super.onResume()
+        AppUpdateChecker.resumePendingInstall(this)
+    }
+
     override fun onStart() {
         super.onStart()
         monitoringStoreUid?.let { OrderMonitorService.setAppForeground(this, it, true) }
@@ -49,7 +54,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        AppUpdateChecker.checkForUpdate(this, "https://github.com/loanwisurau16-dot/Chutki-store-cloud/releases/latest/download/update.json")
+        AppUpdateChecker.checkForUpdate(this)
         OrderAlertManager.ensureChannels(this)
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.light(
