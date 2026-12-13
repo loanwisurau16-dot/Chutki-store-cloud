@@ -161,6 +161,16 @@ class ChutkiApiClient(context: Context) {
             }
         }
 
+    /**
+     * Read the Store's current orders directly from the Worker, bypassing the
+     * short-lived UI cache. Used to reconcile a mutation whose HTTP response was
+     * lost after the D1 transaction may already have committed.
+     */
+    suspend fun getOrdersFresh(): JSONObject = withContext(Dispatchers.IO) {
+        invalidateReadCache("/api/store/orders")
+        request("GET", "/api/store/orders")
+    }
+
     suspend fun updateOrderStatus(orderId: String, status: String): JSONObject =
         post(
             "/api/store/orders/status",
