@@ -659,6 +659,7 @@ class CloudflareStoreRepository(context: Context) : StoreDataSource {
             }.getOrDefault(false)
             if (!committed) throw requestError
         }
+        Unit
     }
 
     override suspend fun reportOrderSpam(orderId: String, storeId: String, customerUid: String, phone: String, reason: String, riskScore: Int): Result<Unit> = apiResult {
