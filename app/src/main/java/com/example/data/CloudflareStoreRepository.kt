@@ -642,7 +642,7 @@ class CloudflareStoreRepository(context: Context) : StoreDataSource {
                     committedOrder
                 }
                 if (newStatus.equals("confirmed", ignoreCase = true)) {
-                    result.optString("pickup_code").takeIf { it.matches(Regex("^\\\\d{4}$")) }
+                    result.optString("pickup_code").takeIf { it.matches(Regex("^\\d{4}$")) }
                         ?: error("Worker did not return the Store acceptance pickup code")
                 } else {
                     null
