@@ -9,10 +9,14 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.media.AudioAttributes
+import android.media.AudioFormat
 import android.media.AudioManager
-import android.media.MediaPlayer
-import android.media.RingtoneManager
-import android.net.Uri
+import android.media.AudioTrack
+import kotlin.math.PI
+import kotlin.math.exp
+import kotlin.math.sin
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import android.os.Build
 import android.os.VibrationEffect
 import android.os.Vibrator
@@ -27,12 +31,14 @@ import java.util.Collections
 
 object OrderAlertManager {
 
-    const val ORDER_CHANNEL_ID = "kot_orders_loud_alarm_v1"
+    const val ORDER_CHANNEL_ID = "kot_orders_chime_v2"
     const val MONITOR_CHANNEL_ID = "store_monitor_channel_v1"
     const val MONITOR_NOTIFICATION_ID = 1001
+    private const val CHIME_SAMPLE_RATE = 22_050
+    private const val CHIME_LOOP_DURATION_MS = 2_800
 
     private val notifiedOrderIds = Collections.synchronizedSet(mutableSetOf<String>())
-    private var mediaPlayer: MediaPlayer? = null
+    private var chimeTrack: AudioTrack? = null
     private var previousAlarmVolume: Int? = null
 
     @Volatile
@@ -50,10 +56,9 @@ object OrderAlertManager {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
 
-        val alarmSoundUri = getAlarmOrRingtoneUri()
         val alarmAttrs = AudioAttributes.Builder()
             .setUsage(AudioAttributes.USAGE_ALARM)
-            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+            .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
             .build()
 
         if (manager.getNotificationChannel(ORDER_CHANNEL_ID) == null) {
@@ -66,7 +71,7 @@ object OrderAlertManager {
                 enableVibration(true)
                 vibrationPattern = longArrayOf(0, 600, 300, 600, 300, 800)
                 lockscreenVisibility = Notification.VISIBILITY_PUBLIC
-                setSound(alarmSoundUri, alarmAttrs)
+                setSound(null, alarmAttrs)
                 runCatching { setBypassDnd(true) }
             }
             manager.createNotificationChannel(orderChannel)
@@ -155,7 +160,6 @@ object OrderAlertManager {
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setAutoCancel(true)
             .setDefaults(NotificationCompat.DEFAULT_VIBRATE)
-            .setSound(getAlarmOrRingtoneUri())
             .setVibrate(longArrayOf(0, 600, 300, 600, 300, 800))
             .setContentIntent(pendingOpen)
             .addAction(
@@ -199,29 +203,50 @@ object OrderAlertManager {
     @Synchronized
     fun startLoudRinging(context: Context) {
         if (!isSoundEnabled) return
-        if (mediaPlayer?.isPlaying == true) return
+        if (chimeTrack?.playState == AudioTrack.PLAYSTATE_PLAYING) return
 
         val appCtx = context.applicationContext
         boostAlarmVolumeTemporarily(appCtx)
         startVibration(appCtx)
 
-        val uri = getAlarmOrRingtoneUri()
         val started = runCatching {
             stopPlayerOnly()
-            val player = MediaPlayer().apply {
-                setAudioAttributes(
+            val pcm = buildStoreOrderChimePcm()
+            val track = AudioTrack.Builder()
+                .setAudioAttributes(
                     AudioAttributes.Builder()
                         .setUsage(AudioAttributes.USAGE_ALARM)
-                        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
                         .build()
                 )
-                setDataSource(appCtx, uri)
-                isLooping = true
-                setVolume(1.0f, 1.0f)
-                prepare()
-                start()
+                .setAudioFormat(
+                    AudioFormat.Builder()
+                        .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                        .setSampleRate(CHIME_SAMPLE_RATE)
+                        .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                        .build()
+                )
+                .setBufferSizeInBytes(pcm.size)
+                .setTransferMode(AudioTrack.MODE_STATIC)
+                .build()
+
+            if (track.state != AudioTrack.STATE_INITIALIZED) {
+                track.release()
+                error("Could not initialize Store order chime")
             }
-            mediaPlayer = player
+            val written = track.write(pcm, 0, pcm.size, AudioTrack.WRITE_BLOCKING)
+            if (written != pcm.size) {
+                track.release()
+                error("Could not load Store order chime")
+            }
+            val loopResult = track.setLoopPoints(0, pcm.size / 2, -1)
+            if (loopResult != AudioTrack.SUCCESS) {
+                track.release()
+                error("Could not loop Store order chime")
+            }
+            track.setVolume(0.82f)
+            track.play()
+            chimeTrack = track
             true
         }.getOrDefault(false)
 
@@ -240,17 +265,57 @@ object OrderAlertManager {
     }
 
     @Synchronized
-    fun isRinging(): Boolean = mediaPlayer?.isPlaying == true
+    fun isRinging(): Boolean = chimeTrack?.playState == AudioTrack.PLAYSTATE_PLAYING
 
     private fun stopPlayerOnly() {
         runCatching {
-            mediaPlayer?.let { player ->
-                if (player.isPlaying) player.stop()
-                player.reset()
-                player.release()
+            chimeTrack?.let { track ->
+                if (track.playState == AudioTrack.PLAYSTATE_PLAYING) track.stop()
+                track.flush()
+                track.release()
             }
         }
-        mediaPlayer = null
+        chimeTrack = null
+    }
+
+    /**
+     * Four-note G-major bell phrase synthesized locally. It sounds consistently
+     * on every handset and does not depend on the device's chosen alarm ringtone.
+     * A quiet tail separates each phrase so the repeating alert is less harsh.
+     */
+    private fun buildStoreOrderChimePcm(): ByteArray {
+        val totalSamples = CHIME_SAMPLE_RATE * CHIME_LOOP_DURATION_MS / 1000
+        val samples = DoubleArray(totalSamples)
+        val frequencies = intArrayOf(784, 988, 1175, 1568) // G5, B5, D6, G6
+        val noteStartsMs = intArrayOf(0, 250, 500, 750)
+        val noteDurationMs = 650
+
+        for (noteIndex in frequencies.indices) {
+            val frequency = frequencies[noteIndex]
+            val startSample = CHIME_SAMPLE_RATE * noteStartsMs[noteIndex] / 1000
+            val noteSamples = CHIME_SAMPLE_RATE * noteDurationMs / 1000
+            for (offset in 0 until noteSamples) {
+                val sampleIndex = startSample + offset
+                if (sampleIndex >= totalSamples) break
+                val time = offset.toDouble() / CHIME_SAMPLE_RATE
+                val attack = (offset.toDouble() / (CHIME_SAMPLE_RATE * 0.008)).coerceIn(0.0, 1.0)
+                val decay = exp(-time * 4.8)
+                val fundamental = sin(2.0 * PI * frequency * time)
+                val secondPartial = 0.28 * sin(2.0 * PI * frequency * 2.76 * time) * exp(-time * 8.0)
+                val thirdPartial = 0.10 * sin(2.0 * PI * frequency * 4.08 * time) * exp(-time * 12.0)
+                samples[sampleIndex] += 0.42 * attack * decay *
+                    (fundamental + secondPartial + thirdPartial)
+            }
+        }
+
+        val peak = samples.maxOf { kotlin.math.abs(it) }.coerceAtLeast(0.0001)
+        val scale = 0.86 / peak
+        val pcm = ByteBuffer.allocate(totalSamples * 2).order(ByteOrder.LITTLE_ENDIAN)
+        samples.forEach { sample ->
+            val normalized = (sample * scale).coerceIn(-1.0, 1.0)
+            pcm.putShort((normalized * Short.MAX_VALUE).toInt().toShort())
+        }
+        return pcm.array()
     }
 
     private fun boostAlarmVolumeTemporarily(context: Context) {
@@ -304,12 +369,6 @@ object OrderAlertManager {
             @Suppress("DEPRECATION")
             context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
         }
-    }
-
-    private fun getAlarmOrRingtoneUri(): Uri {
-        return RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
-            ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
-            ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
     }
 
     private fun hasNotificationPermission(context: Context): Boolean {
