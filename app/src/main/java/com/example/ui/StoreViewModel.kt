@@ -151,6 +151,8 @@ class StoreViewModel(
     private val inventoryMutationLocks = ConcurrentHashMap<String, Mutex>()
     // A single in-flight Product save lock blocks rapid duplicate taps before Compose recomposes.
     private val productSaveMutex = Mutex()
+    // Prevent a rapid double tap from sending concurrent status mutations for one order.
+    private val orderStatusUpdatesInFlight = ConcurrentHashMap.newKeySet<String>()
     private var lastProductCreateFingerprint: String? = null
     private var lastProductCreateRequestId: String? = null
     private val alertedKotOrderIds = mutableSetOf<String>()
@@ -1128,38 +1130,46 @@ class StoreViewModel(
             showToast("UPI unverified! Dispatch blocked.", ToastKind.DANGER)
             return
         }
+        if (!orderStatusUpdatesInFlight.add(order.orderId)) {
+            showToast("Order update already in progress. Please wait for refresh.", ToastKind.INFO)
+            return
+        }
         viewModelScope.launch {
-            repo.updateOrderStatus(order.orderId, newStatus, null).onSuccess { pickupCode ->
-                val updatedOrder = order.copy(status = newStatus)
-                val existingLedger = state.orderLedgerEntries[order.orderId]
-                val syncedEntry = EarningsCalculator.buildOrUpdateOrderLedger(
-                    order = updatedOrder,
-                    productsByIdOrName = EarningsCalculator.buildProductIndex(state.products),
-                    rules = state.commissionRules,
-                    existingEntry = existingLedger,
-                    storeName = state.storeProfile.name
-                )
-                repo.syncOrderEarningsLedger(syncedEntry)
-                if (newStatus.uppercase() in setOf("CONFIRMED", "READY_FOR_PICKUP") && !pickupCode.isNullOrBlank()) {
-                    val previousNotice = _pickupCodeNotices.value.firstOrNull { it.orderId == order.orderId }
-                    if (previousNotice?.code != pickupCode) {
-                        val notice = StorePickupCodeNotice(orderId = order.orderId, code = pickupCode)
-                        _pickupCodeNotices.value = (
-                            _pickupCodeNotices.value.filterNot { it.orderId == order.orderId } + notice
-                        ).takeLast(10)
-                    }
-                    showToast(
-                        if (newStatus.equals("CONFIRMED", ignoreCase = true))
-                            "Order accepted. Pickup code is shown for this order; share it only with its assigned Rider at the Store."
-                        else
-                            "Order ready. The assigned Rider can now reveal this code after arriving at the Store.",
-                        ToastKind.SUCCESS
+            try {
+                repo.updateOrderStatus(order.orderId, newStatus, null).onSuccess { pickupCode ->
+                    val updatedOrder = order.copy(status = newStatus)
+                    val existingLedger = state.orderLedgerEntries[order.orderId]
+                    val syncedEntry = EarningsCalculator.buildOrUpdateOrderLedger(
+                        order = updatedOrder,
+                        productsByIdOrName = EarningsCalculator.buildProductIndex(state.products),
+                        rules = state.commissionRules,
+                        existingEntry = existingLedger,
+                        storeName = state.storeProfile.name
                     )
-                } else {
-                    showToast("Order status: $newStatus!", ToastKind.INFO)
+                    repo.syncOrderEarningsLedger(syncedEntry)
+                    if (newStatus.uppercase() in setOf("CONFIRMED", "READY_FOR_PICKUP") && !pickupCode.isNullOrBlank()) {
+                        val previousNotice = _pickupCodeNotices.value.firstOrNull { it.orderId == order.orderId }
+                        if (previousNotice?.code != pickupCode) {
+                            val notice = StorePickupCodeNotice(orderId = order.orderId, code = pickupCode)
+                            _pickupCodeNotices.value = (
+                                _pickupCodeNotices.value.filterNot { it.orderId == order.orderId } + notice
+                            ).takeLast(10)
+                        }
+                        showToast(
+                            if (newStatus.equals("confirmed", ignoreCase = true))
+                                "Order accepted. Pickup code is shown for this order; share it only with its assigned Rider at the Store."
+                            else
+                                "Order ready. The assigned Rider can now reveal this code after arriving at the Store.",
+                            ToastKind.SUCCESS
+                        )
+                    } else {
+                        showToast("Order status: $newStatus!", ToastKind.INFO)
+                    }
+                }.onFailure {
+                    showToast("Update failed: ${it.localizedMessage}", ToastKind.DANGER)
                 }
-            }.onFailure {
-                showToast("Update failed: ${it.localizedMessage}", ToastKind.DANGER)
+            } finally {
+                orderStatusUpdatesInFlight.remove(order.orderId)
             }
         }
     }
