@@ -1,6 +1,7 @@
 package com.example
 
 import com.example.data.isCommittedStoreOrderRejection
+import com.example.data.isCommittedStoreOrderStatus
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -34,5 +35,15 @@ class StoreOrderRejectionTest {
     fun matchesTheSameServerTruncatedReason() {
         val reason = "x".repeat(600)
         assertTrue(isCommittedStoreOrderRejection("cancelled", "store", reason.take(500), reason))
+    }
+
+    @Test
+    fun recognizesOnlyTheExactStoreTransitionAlreadyCommitted() {
+        assertTrue(isCommittedStoreOrderStatus("preparing", "PREPARING"))
+        assertTrue(isCommittedStoreOrderStatus("CONFIRMED", "confirmed"))
+        assertFalse(isCommittedStoreOrderStatus("ready_for_pickup", "preparing"))
+        assertFalse(isCommittedStoreOrderStatus("cancelled", "preparing"))
+        assertFalse(isCommittedStoreOrderStatus(null, "preparing"))
+        assertFalse(isCommittedStoreOrderStatus("preparing", "ready_for_pickup"))
     }
 }
