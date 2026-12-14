@@ -26,7 +26,7 @@ internal fun isCommittedStoreOrderStatus(
     status: String?,
     requestedStatus: String
 ): Boolean {
-    val expected = requestedStatus.trim()
-    if (expected.isEmpty() || expected !in setOf("confirmed", "preparing")) return false
+    val expected = requestedStatus.trim().lowercase()
+    if (expected !in setOf("confirmed", "preparing")) return false
     return status.orEmpty().trim().equals(expected, ignoreCase = true)
 }
