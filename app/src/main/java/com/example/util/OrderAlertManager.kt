@@ -34,6 +34,8 @@ object OrderAlertManager {
     const val ORDER_CHANNEL_ID = "kot_orders_chime_v2"
     const val MONITOR_CHANNEL_ID = "store_monitor_channel_v1"
     const val MONITOR_NOTIFICATION_ID = 1001
+    private const val CHIME_SAMPLE_RATE = 22_050
+    private const val CHIME_LOOP_DURATION_MS = 2_800
 
     private val notifiedOrderIds = Collections.synchronizedSet(mutableSetOf<String>())
     private var chimeTrack: AudioTrack? = null
