@@ -93,6 +93,36 @@ jobs:
           if (!loader.includes('Store profile is missing from the verified account response.')) throw new Error('Missing Store profile must be explicit, not silently treated as pending');
           console.log('Store approval state and network-outage distinction: PASS');
           NODE
+      - name: Verify Store Robolectric tests use an available stable Android SDK
+        shell: bash
+        run: |
+          node <<'NODE'
+          const fs = require('fs');
+          const source = fs.readFileSync('app/src/test/java/com/example/ExampleRobolectricTest.kt', 'utf8');
+          if (!source.includes('@Config(sdk = [35], qualifiers = "w411dp-h915dp")')) {
+            throw new Error('Robolectric UI tests must use the stable SDK 35 artifact; SDK 36 artifact is not published in Maven Central');
+          }
+          console.log('Robolectric test SDK artifact compatibility: PASS');
+          NODE
+      - name: Verify Store order status mutation recovery and duplicate-tap guard
+        shell: bash
+        run: |
+          node <<'NODE'
+          const fs = require('fs');
+          const repository = fs.readFileSync('app/src/main/java/com/example/data/CloudflareStoreRepository.kt', 'utf8');
+          const viewModel = fs.readFileSync('app/src/main/java/com/example/ui/StoreViewModel.kt', 'utf8');
+          const helper = fs.readFileSync('app/src/main/java/com/example/data/StoreOrderRejection.kt', 'utf8');
+          if (!repository.includes('api.getOrdersFresh()') || !repository.includes('isCommittedStoreOrderStatus')) {
+            throw new Error('Store status mutation must reconcile failed responses against a fresh authoritative order read');
+          }
+          if (!viewModel.includes('orderStatusUpdatesInFlight') || !viewModel.includes('Order update already in progress')) {
+            throw new Error('Store status mutation must block duplicate taps while one order update is running');
+          }
+          if (!helper.includes('expected !in setOf("confirmed", "preparing")')) {
+            throw new Error('Store status recovery must accept only the exact Store-owned transitions');
+          }
+          console.log('Store status mutation reconciliation and duplicate-tap guard: PASS');
+          NODE
       - name: Verify Store pickup-code recovery UI
         shell: bash
         run: |

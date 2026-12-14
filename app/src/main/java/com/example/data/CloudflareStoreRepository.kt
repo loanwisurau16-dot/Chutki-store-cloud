@@ -620,7 +620,27 @@ class CloudflareStoreRepository(context: Context) : StoreDataSource {
     override suspend fun updateOrderStatus(orderId: String, newStatus: String, pickupOtpIfNeeded: String?): Result<String?> = runCatching {
         when (newStatus.lowercase()) {
             "confirmed", "preparing" -> {
-                val result = api.updateOrderStatus(orderId, newStatus.lowercase())
+                val requestedStatus = newStatus.lowercase()
+                val result = try {
+                    api.updateOrderStatus(orderId, requestedStatus)
+                } catch (requestError: Exception) {
+                    // A duplicate tap, another Store device, or a lost HTTP response can
+                    // race with a successful D1 commit. Reconcile from a fresh Worker read;
+                    // never infer success from the local order card or a cached snapshot.
+                    val committedOrder = runCatching {
+                        val orders = api.getOrdersFresh().optJSONArray("orders")
+                            ?: return@runCatching null
+                        (0 until orders.length())
+                            .mapNotNull { orders.optJSONObject(it) }
+                            .firstOrNull { it.optString("id") == orderId }
+                    }.getOrNull()
+                    if (committedOrder == null ||
+                        !isCommittedStoreOrderStatus(committedOrder.optString("status"), requestedStatus)
+                    ) {
+                        throw requestError
+                    }
+                    committedOrder
+                }
                 if (newStatus.equals("confirmed", ignoreCase = true)) {
                     result.optString("pickup_code").takeIf { it.matches(Regex("^\\d{4}$")) }
                         ?: error("Worker did not return the Store acceptance pickup code")

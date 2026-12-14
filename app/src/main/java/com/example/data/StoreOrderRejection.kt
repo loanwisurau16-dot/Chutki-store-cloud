@@ -16,3 +16,17 @@ internal fun isCommittedStoreOrderRejection(
         cancelledBy.equals("store", ignoreCase = true) &&
         cancelReason.orEmpty().trim() == expectedReason
 }
+
+/**
+ * True only when the authoritative Store order snapshot already reflects the
+ * exact status requested by this mutation. A later state such as READY or
+ * CANCELLED must not be mistaken for a successful PREPARING update.
+ */
+internal fun isCommittedStoreOrderStatus(
+    status: String?,
+    requestedStatus: String
+): Boolean {
+    val expected = requestedStatus.trim().lowercase()
+    if (expected !in setOf("confirmed", "preparing")) return false
+    return status.orEmpty().trim().equals(expected, ignoreCase = true)
+}
