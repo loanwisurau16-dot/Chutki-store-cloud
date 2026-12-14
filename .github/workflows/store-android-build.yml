@@ -123,6 +123,28 @@ jobs:
           }
           console.log('Store status mutation reconciliation and duplicate-tap guard: PASS');
           NODE
+      - name: Verify custom Store order chime and silent notification channel
+        shell: bash
+        run: |
+          node <<'NODE'
+          const fs = require('fs');
+          const source = fs.readFileSync('app/src/main/java/com/example/util/OrderAlertManager.kt', 'utf8');
+          for (const token of [
+            'ORDER_CHANNEL_ID = "kot_orders_chime_v2"',
+            'AudioTrack.MODE_STATIC',
+            'intArrayOf(784, 988, 1175, 1568)',
+            'CHIME_LOOP_DURATION_MS = 2_800',
+            'setLoopPoints(0, pcm.size / 2, -1)',
+            'setSound(null, alarmAttrs)',
+            'fun setSoundEnabled(enabled: Boolean)'
+          ]) {
+            if (!source.includes(token)) throw new Error('Store order chime contract missing: '+token);
+          }
+          if (source.includes('getAlarmOrRingtoneUri') || source.includes('RingtoneManager')) {
+            throw new Error('Store order alert must not depend on a random device alarm ringtone');
+          }
+          console.log('Store melodic chime, repeat loop, Sound On/Off and silent notification channel: PASS');
+          NODE
       - name: Verify Store pickup-code recovery UI
         shell: bash
         run: |
