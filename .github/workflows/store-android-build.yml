@@ -93,6 +93,17 @@ jobs:
           if (!loader.includes('Store profile is missing from the verified account response.')) throw new Error('Missing Store profile must be explicit, not silently treated as pending');
           console.log('Store approval state and network-outage distinction: PASS');
           NODE
+      - name: Verify Store Robolectric tests use an available stable Android SDK
+        shell: bash
+        run: |
+          node <<'NODE'
+          const fs = require('fs');
+          const source = fs.readFileSync('app/src/test/java/com/example/ExampleRobolectricTest.kt', 'utf8');
+          if (!source.includes('@Config(sdk = [35], qualifiers = "w411dp-h915dp")')) {
+            throw new Error('Robolectric UI tests must use the stable SDK 35 artifact; SDK 36 artifact is not published in Maven Central');
+          }
+          console.log('Robolectric test SDK artifact compatibility: PASS');
+          NODE
       - name: Verify Store order status mutation recovery and duplicate-tap guard
         shell: bash
         run: |
