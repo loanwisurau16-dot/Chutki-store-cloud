@@ -767,7 +767,7 @@ private fun PartnerTopBarAndAlerts(
                         ),
                         modifier = Modifier
                             .clip(RoundedCornerShape(20.dp))
-                            .clickable { onToggleDuty() }
+                            .clickable(enabled = !state.isStoreDutyUpdating && !state.storeProfile.suspended) { onToggleDuty() }
                             .testTag("duty_toggle_pill")
                     ) {
                         Row(
@@ -782,7 +782,12 @@ private fun PartnerTopBarAndAlerts(
                                     .background(if (state.storeProfile.isOpen) EmeraldPrimary else DangerRed)
                             )
                             Text(
-                                text = if (state.storeProfile.isOpen) "Store Open" else "Store Closed",
+                                text = when {
+                                    state.isStoreDutyUpdating && state.storeProfile.isOpen -> "Opening…"
+                                    state.isStoreDutyUpdating -> "Closing…"
+                                    state.storeProfile.isOpen -> "Store Open"
+                                    else -> "Store Closed"
+                                },
                                 color = if (state.storeProfile.isOpen) Color(0xFF14532D) else TextMain,
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.Bold
