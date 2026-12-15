@@ -40,6 +40,9 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         AppUpdateChecker.resumePendingInstall(this)
+        // Check on every foreground return, not only onCreate. This catches
+        // releases published while Store was already running in the background.
+        AppUpdateChecker.checkForUpdate(this)
     }
 
     override fun onStart() {
@@ -54,7 +57,6 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        AppUpdateChecker.checkForUpdate(this)
         OrderAlertManager.ensureChannels(this)
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.light(
