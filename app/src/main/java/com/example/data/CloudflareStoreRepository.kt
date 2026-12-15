@@ -262,6 +262,7 @@ class CloudflareStoreRepository(context: Context) : StoreDataSource {
                     locationLink = store.optString("location_link"),
                     storeDiscountPercent = store.optInt("store_discount_percent", 0),
                     storeDiscountMinOrder = store.optDouble("store_discount_min_order", 0.0)
+                    updatedAt = parseTime(store.optString("updated_at"))
                 )
             )
             delay(PROFILE_POLL_MS)
