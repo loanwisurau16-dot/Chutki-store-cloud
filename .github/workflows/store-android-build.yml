@@ -145,6 +145,30 @@ jobs:
           }
           console.log('Store melodic chime, repeat loop, Sound On/Off and silent notification channel: PASS');
           NODE
+      - name: Verify instant Store open/close UI and authoritative reconciliation
+        shell: bash
+        run: |
+          node <<'NODE'
+          const fs = require('fs');
+          const vm = fs.readFileSync('app/src/main/java/com/example/ui/StoreViewModel.kt', 'utf8');
+          const ui = fs.readFileSync('app/src/main/java/com/example/ui/screens/PartnerConsoleScaffold.kt', 'utf8');
+          const repo = fs.readFileSync('app/src/main/java/com/example/data/CloudflareStoreRepository.kt', 'utf8');
+          const model = fs.readFileSync('app/src/main/java/com/example/model/StoreModels.kt', 'utf8');
+          for (const token of [
+            'StoreDutyMutationState(',
+            'optimisticIsOpen = newStatus',
+            'awaitingServerEcho = true',
+            'Store status update failed:',
+            'storeDutyMutex.tryLock()',
+            'shouldClearStoreDutyOverride(mutation, serverState.storeProfile)'
+          ]) if (!vm.includes(token)) throw new Error('Instant Store duty update missing: '+token);
+          if (!ui.includes('clickable(enabled = !state.isStoreDutyUpdating')) throw new Error('Duplicate Store duty taps must be blocked while saving');
+          if (!ui.includes('Opening…') || !ui.includes('Closing…')) throw new Error('Store duty pill must show the in-flight action');
+          if (!model.includes('val updatedAt: Long = 0L') || !repo.includes('updatedAt = parseTime(store.optString("updated_at"))')) {
+            throw new Error('Store status overlay must reconcile against an authoritative D1 update timestamp');
+          }
+          console.log('Instant Store open/close display, duplicate-tap guard, rollback and D1 reconciliation: PASS');
+          NODE
       - name: Verify Store pickup-code recovery UI
         shell: bash
         run: |
