@@ -40,8 +40,13 @@ object AppUpdateChecker {
     private const val MAX_APK_BYTES = 100L * 1024L * 1024L
 
     private val downloadInProgress = AtomicBoolean(false)
+    private val checkInProgress = AtomicBoolean(false)
+    // Avoid stacking duplicate dialogs when onResume fires more than once.
+    // A dismissed prompt can be shown again after the app process restarts.
+    private val lastPromptedVersionCode = java.util.concurrent.atomic.AtomicLong(0L)
 
     fun checkForUpdate(activity: Activity) {
+        if (!checkInProgress.compareAndSet(false, true)) return
         Thread {
             var connection: HttpURLConnection? = null
             try {
@@ -66,6 +71,7 @@ object AppUpdateChecker {
                 }
                 val latestVersionCode = manifest.optLong("versionCode", 0L)
                 if (latestVersionCode <= installedVersionCode) return@Thread
+                if (lastPromptedVersionCode.get() == latestVersionCode) return@Thread
 
                 val versionName = manifest.optString("versionName", "Latest version")
                 val releaseNotes = manifest.optString("releaseNotes", "").trim()
@@ -79,6 +85,8 @@ object AppUpdateChecker {
 
                 activity.runOnUiThread {
                     if (activity.isFinishing || (Build.VERSION.SDK_INT >= 17 && activity.isDestroyed)) return@runOnUiThread
+                    if (lastPromptedVersionCode.get() == latestVersionCode) return@runOnUiThread
+                    lastPromptedVersionCode.set(latestVersionCode)
                     val dialog = AlertDialog.Builder(activity)
                         .setTitle(if (forceUpdate) "Update required" else "Update available")
                         .setMessage(message)
@@ -94,6 +102,7 @@ object AppUpdateChecker {
                 Log.w(TAG, "Update check skipped", error)
             } finally {
                 connection?.disconnect()
+                checkInProgress.set(false)
             }
         }.start()
     }
