@@ -21,7 +21,9 @@ data class StoreProfile(
     val lng: Double = Double.NaN,
     val locationLink: String = "",
     val storeDiscountPercent: Int = 0,
-    val storeDiscountMinOrder: Double = 0.0
+    val storeDiscountMinOrder: Double = 0.0,
+    // Updated by D1 on manual open/close or schedule reconciliation.
+    val updatedAt: Long = 0L
 )
 
 data class OrderItem(
