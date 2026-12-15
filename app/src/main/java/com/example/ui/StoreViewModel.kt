@@ -68,6 +68,7 @@ private data class InventoryOptimisticPatch(
 
 data class StoreUiState(
     val isAuthenticated: Boolean = false,
+    val isStoreDutyUpdating: Boolean = false,
     val uid: String = "",
     val authEmail: String = "",
     val authLoading: Boolean = false,
@@ -147,6 +148,9 @@ class StoreViewModel(
     private val _pickupCodeNotices = MutableStateFlow<List<StorePickupCodeNotice>>(emptyList())
     // Inventory buttons update this local overlay immediately; D1 reconciliation runs in the background.
     private val _inventoryOptimisticPatches = MutableStateFlow<Map<String, InventoryOptimisticPatch>>(emptyMap())
+    // Instant UI overlay while Store availability is saved to D1.
+    private val _storeDutyMutation = MutableStateFlow(StoreDutyMutationState())
+    private val storeDutyMutex = Mutex()
     // Serialize per-product writes so rapid taps cannot reorder stock/listing values in D1.
     private val inventoryMutationLocks = ConcurrentHashMap<String, Mutex>()
     // A single in-flight Product save lock blocks rapid duplicate taps before Compose recomposes.
@@ -303,7 +307,17 @@ class StoreViewModel(
         val securityConfig: SecurityShieldConfig,
         val safeMarkedOrderIds: Set<String>,
         val runtimeTamper: Pair<Boolean, List<String>>,
-        val productSaveInProgress: Boolean
+        val productSaveInProgress: Boolean,
+        val storeDutyMutation: StoreDutyMutationState
+    )
+
+    private data class UiSecurityBundle(
+        val authLockoutSeconds: Int,
+        val securityConfig: SecurityShieldConfig,
+        val safeMarkedOrderIds: Set<String>,
+        val runtimeTamper: Pair<Boolean, List<String>>,
+        val productSaveInProgress: Boolean,
+        val storeDutyMutation: StoreDutyMutationState
     )
 
     private data class UiRiskBundle(
@@ -319,9 +333,19 @@ class StoreViewModel(
         combine(_productSearch, _authLoading, _authError, _authSuccessMessage, _resendCooldownSeconds) { search, loading, err, successMsg, resendCd ->
             listOf(search, loading, err, successMsg, resendCd)
         },
-        combine(_authLockoutSeconds, _securityConfig, _safeMarkedOrderIds, _runtimeTamperState, _productSaveInProgress) { lockout, cfg, safeIds, tamper, productSaving ->
-            listOf(lockout, cfg, safeIds, tamper, productSaving)
-        }
+        combine(
+            combine(_authLockoutSeconds, _securityConfig, _safeMarkedOrderIds, _runtimeTamperState, _productSaveInProgress) { lockout, cfg, safeIds, tamper, productSaving ->
+                UiSecurityBundle(
+                    authLockoutSeconds = lockout,
+                    securityConfig = cfg,
+                    safeMarkedOrderIds = safeIds,
+                    runtimeTamper = tamper,
+                    productSaveInProgress = productSaving,
+                    storeDutyMutation = StoreDutyMutationState()
+                )
+            },
+            _storeDutyMutation
+        ) { security, duty -> security.copy(storeDutyMutation = duty) }
     ) { left, right, sec ->
         @Suppress("UNCHECKED_CAST")
         UiControlBundle(
@@ -335,11 +359,12 @@ class StoreViewModel(
             err = right[2] as String,
             successMsg = right[3] as String,
             resendCooldownSeconds = right[4] as Int,
-            authLockoutSeconds = sec[0] as Int,
-            securityConfig = sec[1] as SecurityShieldConfig,
-            safeMarkedOrderIds = sec[2] as Set<String>,
-            runtimeTamper = sec[3] as Pair<Boolean, List<String>>,
-            productSaveInProgress = sec[4] as Boolean
+            authLockoutSeconds = sec.authLockoutSeconds,
+            securityConfig = sec.securityConfig,
+            safeMarkedOrderIds = sec.safeMarkedOrderIds,
+            runtimeTamper = sec.runtimeTamper,
+            productSaveInProgress = sec.productSaveInProgress,
+            storeDutyMutation = sec.storeDutyMutation
         )
     }
 
@@ -585,6 +610,9 @@ class StoreViewModel(
             soundEnabled = controls.sound,
             productSearchQuery = controls.search,
             productSaveInProgress = controls.productSaveInProgress,
+            storeProfile = controls.storeDutyMutation.optimisticIsOpen?.let { withInventory.storeProfile.copy(isOpen = it) }
+                ?: withInventory.storeProfile,
+            isStoreDutyUpdating = controls.storeDutyMutation.isUpdating,
             activeToast = toast,
             pickupCodeNotices = if (withInventory.isAuthenticated && withInventory.storeProfile.approved) pickupCodeNotices else emptyList()
         )
@@ -595,6 +623,15 @@ class StoreViewModel(
     )
 
     init {
+        // Retire the optimistic override only after a newer authoritative D1 profile is observed.
+        viewModelScope.launch {
+            baseUiState.collect { serverState ->
+                val mutation = _storeDutyMutation.value
+                if (serverState.isAuthenticated && shouldClearStoreDutyOverride(mutation, serverState.storeProfile)) {
+                    _storeDutyMutation.value = StoreDutyMutationState()
+                }
+            }
+        }
         viewModelScope.launch(Dispatchers.IO) {
             _runtimeTamperState.value = SecurityGuard.inspectRuntimeTamper()
         }
@@ -1084,6 +1121,7 @@ class StoreViewModel(
 
     fun logout() {
         _pickupCodeNotices.value = emptyList()
+        _storeDutyMutation.value = StoreDutyMutationState()
         repo.signOut()
         _authError.value = ""
         _authSuccessMessage.value = ""
@@ -1096,7 +1134,7 @@ class StoreViewModel(
 
     fun toggleStoreDuty() {
         val state = uiState.value
-        if (!state.isAuthenticated) return
+        if (!state.isAuthenticated || state.isStoreDutyUpdating) return
         if (state.storeProfile.suspended) {
             showToast("Store suspended by Admin!", ToastKind.DANGER)
             return
@@ -1106,14 +1144,32 @@ class StoreViewModel(
             showToast("Deactivate Panic Safe-Mode in Security Shield before opening store!", ToastKind.DANGER)
             return
         }
+        if (!storeDutyMutex.tryLock()) return
+
+        // Reflect the user's selection immediately instead of waiting for profile polling.
+        _storeDutyMutation.value = StoreDutyMutationState(
+            optimisticIsOpen = newStatus,
+            isUpdating = true,
+            baselineUpdatedAt = state.storeProfile.updatedAt
+        )
         viewModelScope.launch {
-            repo.toggleStoreOpen(state.uid, newStatus).onSuccess {
-                showToast(
-                    if (newStatus) "Dukaan OPEN ho gayi!" else "Dukaan CLOSED mark ho gayi.",
-                    if (newStatus) ToastKind.SUCCESS else ToastKind.INFO
-                )
-            }.onFailure { error ->
-                showToast("Store status update failed: ${error.localizedMessage ?: "Network error"}", ToastKind.DANGER)
+            try {
+                repo.toggleStoreOpen(state.uid, newStatus).onSuccess {
+                    _storeDutyMutation.value = _storeDutyMutation.value.copy(
+                        isUpdating = false,
+                        awaitingServerEcho = true
+                    )
+                    showToast(
+                        if (newStatus) "Dukaan OPEN ho gayi!" else "Dukaan CLOSED mark ho gayi.",
+                        if (newStatus) ToastKind.SUCCESS else ToastKind.INFO
+                    )
+                }.onFailure { error ->
+                    // Roll back the pill only when the Worker rejects the change.
+                    _storeDutyMutation.value = StoreDutyMutationState()
+                    showToast("Store status update failed: ${error.localizedMessage ?: "Network error"}", ToastKind.DANGER)
+                }
+            } finally {
+                storeDutyMutex.unlock()
             }
         }
     }
