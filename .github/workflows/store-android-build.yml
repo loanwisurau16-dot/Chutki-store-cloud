@@ -15,7 +15,6 @@ on:
       - 'gradlew.bat'
       - '.env.example'
       - 'metadata.json'
-      - '.github/workflows/store-android-build.yml'
   workflow_dispatch:
     inputs:
       channel:
