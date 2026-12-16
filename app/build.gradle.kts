@@ -15,8 +15,10 @@ android {
     minSdk = 24
     targetSdk = 36
     val ciVersionCode = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 2
+    val updateChannel = System.getenv("STORE_UPDATE_CHANNEL")?.trim()?.lowercase()?.takeIf { it == "beta" } ?: "production"
     versionCode = ciVersionCode
-    versionName = "1.1.$ciVersionCode"
+    versionName = "1.1.$ciVersionCode" + if (updateChannel == "beta") "-beta" else ""
+    buildConfigField("String", "UPDATE_CHANNEL", "\"$updateChannel\"")
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
