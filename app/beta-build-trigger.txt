@@ -1,0 +1,2 @@
+This file exists only to trigger the dedicated beta-branch APK build.
+Beta channel uses the same application package and signing identity as Production.
