@@ -16,6 +16,15 @@ on:
       - '.env.example'
       - 'metadata.json'
   workflow_dispatch:
+    inputs:
+      channel:
+        description: "Build a private Beta release or publish a Production release"
+        required: true
+        type: choice
+        options:
+          - beta
+          - production
+        default: beta
 
 permissions:
   contents: write
@@ -27,6 +36,8 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      STORE_UPDATE_CHANNEL: ${{ github.event_name == 'workflow_dispatch' && inputs.channel == 'beta' && 'beta' || 'production' }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -388,8 +399,21 @@ jobs:
           assert(repo.includes('payload.put("request_id", requestId)'), 'Product create must send a stable idempotency key to Worker');
           console.log('Store Add Product double-submit protection: PASS');
           NODE
-      - name: Run Store unit tests
-        run: gradle --no-daemon :app:testDebugUnitTest
+      - name: Run Store unit tests (retry once for transient Robolectric artifact downloads)
+        shell: bash
+        run: |
+          set -euo pipefail
+          for attempt in 1 2; do
+            if gradle --no-daemon :app:testDebugUnitTest; then
+              exit 0
+            fi
+            if [ "$attempt" -eq 2 ]; then
+              echo "Store unit tests failed after retry."
+              exit 1
+            fi
+            echo "Unit tests failed; retrying once in case Maven Central/Robolectric had a transient download failure."
+            sleep 5
+          done
       - name: Upload Store unit test report
         if: always()
         uses: actions/upload-artifact@v4
@@ -439,8 +463,43 @@ jobs:
           name: Chutki-Store-D1-Debug-APK
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+      - name: Prepare Beta Store APK and beta manifest
+        if: github.event_name == 'workflow_dispatch' && inputs.channel == 'beta' && success()
+        shell: bash
+        run: |
+          set -euo pipefail
+          cp app/build/outputs/apk/debug/app-debug.apk Chutki-Store-Beta.apk
+          APK_SHA256="$(sha256sum Chutki-Store-Beta.apk | awk '{print $1}')"
+          cat > beta-update.json <<EOF
+          {
+            "app": "store",
+            "channel": "beta",
+            "packageName": "com.chutki.store",
+            "versionCode": ${GITHUB_RUN_NUMBER},
+            "versionName": "1.1.${GITHUB_RUN_NUMBER}-beta",
+            "downloadUrl": "https://chutki-api.nurhussainpramanik15.workers.dev/api/app-updates/store/beta/download",
+            "apkSha256": "$APK_SHA256",
+            "releaseNotes": "Private Chutki Store Beta build for pre-production testing.",
+            "forceUpdate": false
+          }
+          EOF
+
+      - name: Publish private Beta Store release
+        if: github.event_name == 'workflow_dispatch' && inputs.channel == 'beta' && success()
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: store-beta-v${{ github.run_number }}
+          name: Chutki Store Beta v1.1.${{ github.run_number }}
+          prerelease: true
+          make_latest: false
+          files: |
+            Chutki-Store-Beta.apk
+            beta-update.json
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
       - name: Prepare direct-download Store APK and update manifest
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && success()
+        if: success() && ((github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch' && inputs.channel == 'production'))
         run: |
           cp app/build/outputs/apk/debug/app-debug.apk Chutki-Store.apk
           APK_SHA256="$(sha256sum Chutki-Store.apk | awk '{print $1}')"
@@ -457,7 +516,7 @@ jobs:
           }
           EOF
       - name: Publish Store APK release
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && success()
+        if: success() && ((github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch' && inputs.channel == 'production'))
         uses: softprops/action-gh-release@v2
         with:
           tag_name: store-v${{ github.run_number }}
