@@ -4,7 +4,7 @@ on:
   pull_request:
     branches: [main]
   push:
-    branches: [main, store-cloudflare-d1-migration]
+    branches: [main, store-cloudflare-d1-migration, beta]
     paths:
       - 'app/**'
       - 'gradle/**'
@@ -37,7 +37,7 @@ jobs:
   build:
     runs-on: ubuntu-latest
     env:
-      STORE_UPDATE_CHANNEL: ${{ github.event_name == 'workflow_dispatch' && inputs.channel == 'beta' && 'beta' || 'production' }}
+      STORE_UPDATE_CHANNEL: ${{ (github.ref == 'refs/heads/beta' || (github.event_name == 'workflow_dispatch' && inputs.channel == 'beta')) && 'beta' || 'production' }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -464,7 +464,7 @@ jobs:
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
       - name: Prepare Beta Store APK and beta manifest
-        if: github.event_name == 'workflow_dispatch' && inputs.channel == 'beta' && success()
+        if: success() && ((github.event_name == 'push' && github.ref == 'refs/heads/beta') || (github.event_name == 'workflow_dispatch' && inputs.channel == 'beta'))
         shell: bash
         run: |
           set -euo pipefail
@@ -485,7 +485,7 @@ jobs:
           EOF
 
       - name: Publish private Beta Store release
-        if: github.event_name == 'workflow_dispatch' && inputs.channel == 'beta' && success()
+        if: success() && ((github.event_name == 'push' && github.ref == 'refs/heads/beta') || (github.event_name == 'workflow_dispatch' && inputs.channel == 'beta'))
         uses: softprops/action-gh-release@v2
         with:
           tag_name: store-beta-v${{ github.run_number }}
