@@ -40,6 +40,8 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         AppUpdateChecker.resumePendingInstall(this)
+        // Re-check the selected update channel whenever Store returns to foreground.
+        AppUpdateChecker.checkForUpdate(this)
     }
 
     override fun onStart() {
@@ -54,7 +56,6 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        AppUpdateChecker.checkForUpdate(this)
         OrderAlertManager.ensureChannels(this)
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.light(
