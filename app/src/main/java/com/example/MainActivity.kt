@@ -167,12 +167,6 @@ class MainActivity : ComponentActivity() {
                                     name, email, cuisine, addr, phone, upi, pass, lat, lng
                                 )
                             },
-                            onGoogleSignInToken = { idToken ->
-                                storeViewModel.signInWithGoogleIdToken(idToken)
-                            },
-                            onGoogleSignInError = { err ->
-                                storeViewModel.reportGoogleSignInError(err)
-                            },
                             onSendPasswordReset = { email, onDone ->
                                 storeViewModel.sendPasswordReset(email, onDone)
                             },
