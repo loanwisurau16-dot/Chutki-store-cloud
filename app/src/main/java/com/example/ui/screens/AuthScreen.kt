@@ -79,11 +79,6 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
-import androidx.credentials.CredentialManager
-import androidx.credentials.CustomCredential
-import androidx.credentials.GetCredentialRequest
-import com.google.android.libraries.identity.googleid.GetGoogleIdOption
-import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.example.R
 import com.example.model.ToastKind
 import com.example.ui.components.partnerFieldColors
@@ -130,8 +125,6 @@ fun AuthScreen(
         lat: Double,
         lng: Double
     ) -> Unit,
-    onGoogleSignInToken: (idToken: String) -> Unit = {},
-    onGoogleSignInError: (String) -> Unit = {},
     onSendPasswordReset: (email: String, onDone: () -> Unit) -> Unit = { _, _ -> },
     onResendVerification: () -> Unit = {},
     onCheckEmailVerified: (code: String) -> Unit = {},
@@ -162,42 +155,6 @@ fun AuthScreen(
     var regLat by remember { mutableDoubleStateOf(Double.NaN) }
     var regLng by remember { mutableDoubleStateOf(Double.NaN) }
     var gpsBusy by remember { mutableStateOf(false) }
-    var googleBusy by remember { mutableStateOf(false) }
-
-    fun startGoogleSignIn() {
-        if (isLoading || googleBusy) return
-        googleBusy = true
-        scope.launch {
-            try {
-                val googleOption = GetGoogleIdOption.Builder()
-                    .setFilterByAuthorizedAccounts(false)
-                    .setServerClientId("396740286096-qpdnc5g4ja1jv7p7i04dns4or9dvpc3n.apps.googleusercontent.com")
-                    .setAutoSelectEnabled(false)
-                    .build()
-                val request = GetCredentialRequest.Builder()
-                    .addCredentialOption(googleOption)
-                    .build()
-                val credential = CredentialManager.create(context).getCredential(context, request).credential
-                if (credential !is CustomCredential ||
-                    credential.type != GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
-                ) {
-                    throw IllegalStateException("Google did not return a valid ID token credential.")
-                }
-                val googleCredential = GoogleIdTokenCredential.createFrom(credential.data)
-                val idToken = googleCredential.idToken.trim()
-                if (idToken.isBlank()) throw IllegalStateException("Google ID token is empty.")
-                onGoogleSignInToken(idToken)
-            } catch (error: Exception) {
-                onGoogleSignInError(
-                    error.localizedMessage?.takeIf { it.isNotBlank() }
-                        ?: "Google Sign-In could not be completed."
-                )
-            } finally {
-                googleBusy = false
-            }
-        }
-    }
-
 
     @SuppressLint("MissingPermission")
     fun fetchCurrentGps() {
@@ -448,28 +405,6 @@ fun AuthScreen(
                             }
                         }
 
-                        Spacer(Modifier.height(10.dp))
-                        OutlinedButton(
-                            onClick = { startGoogleSignIn() },
-                            enabled = !isLoading && !googleBusy && authLockoutSeconds == 0,
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(50.dp)
-                                .testTag("google_signin_button")
-                        ) {
-                            if (googleBusy) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(18.dp),
-                                    strokeWidth = 2.dp
-                                )
-                                Spacer(Modifier.width(8.dp))
-                            } else {
-                                Text("G", fontWeight = FontWeight.ExtraBold, color = Color(0xFF4285F4))
-                                Spacer(Modifier.width(8.dp))
-                            }
-                            Text("Continue with Google", fontWeight = FontWeight.Bold)
-                        }
                     } else {
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             OutlinedTextField(
