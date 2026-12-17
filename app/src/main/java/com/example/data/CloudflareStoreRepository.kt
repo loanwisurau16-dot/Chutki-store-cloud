@@ -172,19 +172,6 @@ class CloudflareStoreRepository(context: Context) : StoreDataSource {
         }
     }
 
-    override suspend fun signInWithGoogleIdToken(idToken: String): Result<AuthSession> = runCatching {
-        require(idToken.isNotBlank()) { "Google ID token is required." }
-        val result = api.loginWithGoogleIdToken(idToken)
-        val user = result.optJSONObject("user") ?: error("Invalid Google login response")
-        require(user.optString("role").equals("store", ignoreCase = true)) {
-            "This Google account does not have Store access."
-        }
-        val uid = user.optString("id")
-        require(uid.isNotBlank()) { "User ID missing from Google login response" }
-        loadVerifiedStoreSession(uid, user.optString("email"))
-            .also { sessionState.value = it }
-    }
-
     override suspend fun sendEmailVerification(): Result<Unit> =
         Result.failure(UnsupportedOperationException("Use the Store email OTP resend flow."))
 
