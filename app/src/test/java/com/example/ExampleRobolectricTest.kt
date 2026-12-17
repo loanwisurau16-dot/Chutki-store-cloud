@@ -12,6 +12,7 @@ import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -741,10 +742,17 @@ class ExampleRobolectricTest {
         }
         composeTestRule.waitForIdle()
 
-        // Store sign-in now supports both Cloudflare email/password and Google Credential Manager.
+        // Store sign-in is intentionally email/password-only; Google login is permanently removed.
         composeTestRule.onNodeWithTag("login_email_input").assertIsDisplayed()
         composeTestRule.onNodeWithTag("login_submit_button").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("google_signin_button").assertIsDisplayed()
+        assertTrue(
+            "Google Sign-In must not be present on the Store login screen",
+            composeTestRule.onAllNodesWithTag("google_signin_button").fetchSemanticsNodes().isEmpty()
+        )
+        assertTrue(
+            "Google Sign-In label must not be present on the Store login screen",
+            composeTestRule.onAllNodesWithText("Continue with Google").fetchSemanticsNodes().isEmpty()
+        )
 
         // Forgot Password opens dialog and dispatches reset email
         composeTestRule.onNodeWithTag("forgot_password_button")
