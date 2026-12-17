@@ -921,33 +921,6 @@ class StoreViewModel(
         }
     }
 
-    fun signInWithGoogleIdToken(idToken: String) {
-        if (idToken.isBlank()) {
-            _authError.value = "Google ID token was empty. Try again."
-            return
-        }
-        viewModelScope.launch {
-            _authLoading.value = true
-            _authError.value = ""
-            _authSuccessMessage.value = ""
-            repo.signInWithGoogleIdToken(idToken)
-                .onSuccess {
-                    failedLoginAttempts = 0
-                    _authLockoutSeconds.value = 0
-                    showToast("Signed in with Google!", ToastKind.SUCCESS)
-                }
-                .onFailure { err ->
-                    _authError.value = err.localizedMessage ?: "Google Sign-In failed"
-                }
-            _authLoading.value = false
-        }
-    }
-
-    fun reportGoogleSignInError(message: String) {
-        _authLoading.value = false
-        _authError.value = message
-    }
-
     fun sendPasswordReset(email: String, onDone: () -> Unit = {}) {
         val cleanEmail = email.trim()
         if (!SecurityGuard.isValidEmail(cleanEmail)) {
