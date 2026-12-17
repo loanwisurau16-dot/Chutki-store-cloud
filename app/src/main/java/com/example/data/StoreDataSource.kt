@@ -27,8 +27,6 @@ interface StoreDataSource {
             AuthSession(uid = uid, isEmailVerified = !uid.isNullOrBlank())
         }
     suspend fun signIn(email: String, password: String): Result<String>
-    suspend fun signInWithGoogleIdToken(idToken: String): Result<AuthSession> =
-        Result.failure(UnsupportedOperationException("Google Sign-In is unavailable"))
     suspend fun sendEmailVerification(): Result<Unit> = Result.success(Unit)
     suspend fun resendStoreVerification(email: String): Result<Boolean> =
         Result.failure(UnsupportedOperationException("Store verification resend is unavailable"))
