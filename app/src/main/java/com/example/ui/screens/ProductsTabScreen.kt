@@ -183,9 +183,9 @@ fun ProductsTabScreen(
 
     LazyVerticalGrid(
         columns = GridCells.Adaptive(minSize = 260.dp),
-        contentPadding = PaddingValues(16.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        contentPadding = PaddingValues(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
         modifier = Modifier.fillMaxSize()
     ) {
         item(span = { GridItemSpan(maxLineSpan) }) {
@@ -404,7 +404,7 @@ private fun ProductCatalogCard(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(150.dp)
+                    .height(112.dp)
             ) {
                 PartnerImage(
                     rawUrl = item.imageUrl,
@@ -427,13 +427,13 @@ private fun ProductCatalogCard(
                         contentColor = Color.White,
                         modifier = Modifier
                             .align(Alignment.TopStart)
-                            .padding(10.dp)
+                            .padding(7.dp)
                     )
                 }
                 Column(
                     modifier = Modifier
                         .align(Alignment.TopEnd)
-                        .padding(10.dp),
+                        .padding(7.dp),
                     horizontalAlignment = Alignment.End,
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
@@ -457,22 +457,22 @@ private fun ProductCatalogCard(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+                    .padding(10.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 Text(
                     text = item.name,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.ExtraBold,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
                     color = TextMain,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
                     text = item.description.ifBlank { "Fresh Stock" },
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MaterialTheme.typography.labelSmall,
                     color = TextMuted,
-                    maxLines = 2,
+                    maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
                 item.stockQty?.let { rawStock ->
@@ -501,15 +501,6 @@ private fun ProductCatalogCard(
                         color = InfoSky
                     )
                 }
-                if (item.searchKeywords.isNotBlank()) {
-                    Text(
-                        text = "KW: ${item.searchKeywords}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = TextMuted,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
                 if (earnings.sellingPrice > 0.0) {
                     Surface(
                         color = FreshGreen.copy(alpha = 0.08f),
@@ -519,7 +510,7 @@ private fun ProductCatalogCard(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 10.dp, vertical = 7.dp),
+                                .padding(horizontal = 8.dp, vertical = 5.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -531,7 +522,7 @@ private fun ProductCatalogCard(
                                 )
                                 Text(
                                     text = EarningsCalculator.formatRupees(earnings.storeEarning),
-                                    style = MaterialTheme.typography.labelLarge,
+                                    style = MaterialTheme.typography.labelMedium,
                                     fontWeight = FontWeight.ExtraBold,
                                     color = FreshGreen
                                 )
@@ -544,7 +535,7 @@ private fun ProductCatalogCard(
                                 )
                                 Text(
                                     text = EarningsCalculator.formatPercent(earnings.commissionPercentage),
-                                    style = MaterialTheme.typography.labelLarge,
+                                    style = MaterialTheme.typography.labelMedium,
                                     fontWeight = FontWeight.ExtraBold,
                                     color = SunnyAmberInk
                                 )
@@ -578,7 +569,7 @@ private fun ProductCatalogCard(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = 2.dp)
+                        .padding(top = 1.dp)
                         .height(1.dp)
                         .background(BorderSlate)
                 )
@@ -586,7 +577,7 @@ private fun ProductCatalogCard(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = 4.dp),
+                        .padding(top = 2.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -596,7 +587,7 @@ private fun ProductCatalogCard(
                     ) {
                         Text(
                             text = "₹${item.price.toInt()}",
-                            style = MaterialTheme.typography.titleLarge,
+                            style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.ExtraBold,
                             color = EmeraldPrimary
                         )
@@ -613,10 +604,10 @@ private fun ProductCatalogCard(
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         OutlinedButton(
                             onClick = onToggleStock,
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
                             border = BorderStroke(1.dp, BorderSlate),
                             shape = RoundedCornerShape(9.dp),
-                            modifier = Modifier.height(40.dp)
+                            modifier = Modifier.height(36.dp)
                         ) {
                             Icon(
                                 Icons.Default.PowerSettingsNew,
@@ -628,16 +619,16 @@ private fun ProductCatalogCard(
                             Text(
                                 text = if (item.available) "Off" else "On",
                                 color = TextMain,
-                                style = MaterialTheme.typography.labelMedium
+                                style = MaterialTheme.typography.labelSmall
                             )
                         }
                         if (allowEdit) {
                             OutlinedButton(
                                 onClick = onEdit,
-                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
                                 border = BorderStroke(1.dp, BorderSlate),
                                 shape = RoundedCornerShape(9.dp),
-                                modifier = Modifier.height(40.dp)
+                                modifier = Modifier.height(36.dp)
                             ) {
                                 Icon(
                                     Icons.Default.Edit,
@@ -648,10 +639,10 @@ private fun ProductCatalogCard(
                             }
                             Button(
                                 onClick = onDelete,
-                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
                                 colors = ButtonDefaults.buttonColors(containerColor = DangerRed),
                                 shape = RoundedCornerShape(9.dp),
-                                modifier = Modifier.height(40.dp)
+                                modifier = Modifier.height(36.dp)
                             ) {
                                 Icon(
                                     Icons.Default.Delete,
