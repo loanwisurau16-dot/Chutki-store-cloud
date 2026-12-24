@@ -30,3 +30,6 @@ The CI workflow generates a temporary debug keystore. No release signing key or 
 - Store feedback, security reports and Admin-mediated password-reset requests
 
 Payout eligibility is calculated by the Worker from delivered orders with settled payments. Admin approval/payment remains required.
+## Product image storage
+
+The existing Store app upload method continues to call the shared Worker endpoint `POST /api/store/images`. New product photos are stored in the private Cloudflare R2 bucket through the Worker's `MEDIA` binding and are served through the existing HTTPS product-image URL. Older product photos continue to use the Worker’s D1 fallback. No API contract or Android client change is required for this backend storage cutover, so an APK rebuild is not needed solely for R2.
