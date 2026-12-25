@@ -505,9 +505,12 @@
     const order=state.orders.find(o=>String(o.id)===String(id));if(!order)return;
     const items=Array.isArray(order.items)?order.items:[];
     const html='<!doctype html><html><head><title>KOT '+esc(order.id)+'</title><style>body{font:14px Arial;padding:20px;color:#000}h1,h2{text-align:center}table{width:100%;border-collapse:collapse}td,th{border-bottom:1px solid #ddd;padding:9px;text-align:left}.total{font-weight:bold}</style></head><body><h1>'+esc(state.store?.name||"Chutki Store")+'</h1><h2>KITCHEN ORDER TICKET</h2><hr><strong>Order #'+esc(order.id)+'</strong><p>'+esc(dateText(order.created_at))+'</p><p>Customer: '+esc(order.customer_name||order.customer_id||"Customer")+'<br>Phone: '+esc(order.customer_phone||"—")+'</p><p>Address: '+esc(order.customer_address||"—")+'</p><hr><table><thead><tr><th>Item</th><th>Qty</th></tr></thead><tbody>'+items.map(i=>'<tr><td>'+esc(i.product_name||"Product")+'</td><td>'+Number(i.quantity||1)+'</td></tr>').join("")+'</tbody></table><hr><p>Status: '+esc(order.status||"")+'</p><p class="total">Pickup code is not printed on the KOT.</p><script>window.onload=function(){window.print();};<\/script></body></html>';
-    const w=window.open("","_blank","width=700,height=800");
-    if(!w){toast("Allow pop-ups to print the KOT.",true);return;}
-    w.document.open();w.document.write(html);w.document.close();
+    const frame=document.createElement("iframe");
+    frame.setAttribute("aria-hidden","true");
+    frame.style.position="fixed";frame.style.width="1px";frame.style.height="1px";frame.style.opacity="0";frame.style.border="0";frame.style.right="0";frame.style.bottom="0";
+    document.body.appendChild(frame);
+    frame.onload=()=>{try{frame.contentWindow.focus();frame.contentWindow.print();}catch(error){toast("KOT print could not start: "+error.message,true);}setTimeout(()=>frame.remove(),500);};
+    frame.srcdoc=html;
   }
   async function copyPickupCode(id) {
     const order=state.orders.find(o=>String(o.id)===String(id));
