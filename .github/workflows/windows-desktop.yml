@@ -66,11 +66,21 @@ jobs:
         with:
           path: release-assets
           merge-multiple: true
-      - name: Publish GitHub release
+      - name: Publish Windows 7 legacy installer
         uses: softprops/action-gh-release@v2
         with:
           tag_name: chutki-store-desktop-${{ github.run_number }}
           name: Chutki Store Desktop ${{ github.run_number }}
+          draft: true
           generate_release_notes: true
-          files: release-assets/*.exe
+          files: release-assets/Chutki-Store-Windows-7-Legacy-Setup.exe
+          fail_on_unmatched_files: true
+      - name: Publish Windows 10 and 11 installer and make release public
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: chutki-store-desktop-${{ github.run_number }}
+          name: Chutki Store Desktop ${{ github.run_number }}
+          draft: false
+          generate_release_notes: false
+          files: release-assets/Chutki-Store-Windows-10-11-Setup.exe
           fail_on_unmatched_files: true
