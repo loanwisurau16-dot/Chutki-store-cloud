@@ -41,6 +41,13 @@ jobs:
       - name: Build Windows installer
         working-directory: pc
         run: npm run dist -- ${{ matrix.build_args }}
+      - name: Rename installer for its Windows target
+        working-directory: pc
+        shell: pwsh
+        run: |
+          $installer = Get-ChildItem -Path dist -Filter *.exe | Select-Object -First 1
+          if (-not $installer) { throw "Windows installer output is missing." }
+          Move-Item -LiteralPath $installer.FullName -Destination ("dist\Chutki-Store-${{ matrix.flavor }}-Setup.exe") -Force
       - name: Upload installer
         uses: actions/upload-artifact@v4
         with:
