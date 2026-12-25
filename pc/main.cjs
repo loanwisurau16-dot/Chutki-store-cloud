@@ -37,7 +37,7 @@ ipcMain.handle("store-session:clear", async () => {
 function openExternal(url) {
   try {
     const parsed = new URL(url);
-    if (parsed.protocol === "https:" || parsed.protocol === "http:" || parsed.protocol === "mailto:") {
+    if (parsed.protocol === "https:" || parsed.protocol === "http:" || parsed.protocol === "mailto:" || parsed.protocol === "tel:") {
       void shell.openExternal(url);
     }
   } catch {}
