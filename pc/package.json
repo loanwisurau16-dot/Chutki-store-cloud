@@ -1,6 +1,6 @@
 {
   "name": "chutki-store-desktop",
-  "version": "1.1.363",
+  "version": "1.1.364",
   "private": true,
   "description": "Chutki Store Partner desktop application",
   "main": "main.cjs",
