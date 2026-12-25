@@ -30,6 +30,9 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Check Store desktop source syntax
+        working-directory: pc
+        run: node --check app.js; node --check main.cjs; node --check preload.cjs
       - name: Install Electron and packaging tools
         working-directory: pc
         run: npm install --no-audit --no-fund electron@${{ matrix.electron }} electron-builder@26.0.12
