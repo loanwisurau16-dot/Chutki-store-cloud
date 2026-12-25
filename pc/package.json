@@ -1,6 +1,6 @@
 {
   "name": "chutki-store-desktop",
-  "version": "1.1.364",
+  "version": "1.1.365",
   "private": true,
   "description": "Chutki Store Partner desktop application",
   "main": "main.cjs",
@@ -24,7 +24,8 @@
       "app.js",
       "main.cjs",
       "preload.cjs",
-      "package.json"
+      "package.json",
+      "assets/**/*"
     ],
     "asar": true,
     "win": {
@@ -33,7 +34,8 @@
           "target": "nsis"
         }
       ],
-      "requestedExecutionLevel": "asInvoker"
+      "requestedExecutionLevel": "asInvoker",
+      "icon": "assets/chutki-store.ico"
     },
     "nsis": {
       "oneClick": false,

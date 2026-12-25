@@ -52,7 +52,7 @@ function createWindow() {
     show: false,
     autoHideMenuBar: true,
     backgroundColor: "#0b1220",
-    title: "Chutki Store Desktop",
+    title: "Chutki Store",
     webPreferences: {
       preload: path.join(__dirname, "preload.cjs"),
       nodeIntegration: false,
