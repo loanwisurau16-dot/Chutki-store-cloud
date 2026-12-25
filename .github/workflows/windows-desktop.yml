@@ -1,0 +1,64 @@
+name: Chutki Store Windows Desktop
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'pc/**'
+      - '.github/workflows/windows-desktop.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Build ${{ matrix.flavor }} installer
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - flavor: Windows-10-11
+            electron: 45.8.2
+          - flavor: Windows-7-Legacy
+            electron: 22.3.27
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install Electron and packaging tools
+        working-directory: pc
+        run: npm install --no-audit --no-fund electron@${{ matrix.electron }} electron-builder@26.0.12
+      - name: Build Windows installer
+        working-directory: pc
+        run: npm run dist
+      - name: Upload installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: Chutki-Store-${{ matrix.flavor }}
+          path: pc/dist/*.exe
+          if-no-files-found: error
+          retention-days: 30
+
+  release:
+    name: Publish desktop installers
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download Windows installers
+        uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+      - name: Publish GitHub release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: chutki-store-desktop-${{ github.run_number }}
+          name: Chutki Store Desktop ${{ github.run_number }}
+          generate_release_notes: true
+          files: release-assets/*.exe
+          fail_on_unmatched_files: true
