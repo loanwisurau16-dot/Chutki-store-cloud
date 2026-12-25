@@ -30,8 +30,8 @@
     "win": {
       "target": [
         {
-          "target": "nsis",
-                  }
+          "target": "nsis"
+        }
       ],
       "requestedExecutionLevel": "asInvoker"
     },
