@@ -3,8 +3,12 @@
   const API = "https://chutki-api.nurhussainpramanik15.workers.dev";
   const root = document.getElementById("app");
   const toastRoot = document.getElementById("toast-root");
-  const state = { token:null, user:null, store:null, orders:[], products:[], page:"dashboard", selectedProduct:null, busy:false, poll:null, loading:false };
-  const titles = { dashboard:"Overview", orders:"Orders", products:"Products & Inventory", profile:"Store Profile" };
+  function readSecurityPrefs() {
+    const defaults={desktopNotifications:false,scamShieldEnabled:true,duplicateOrderGuardEnabled:true};
+    try { return Object.assign({},defaults,JSON.parse(localStorage.getItem("chutki_store_pc_security")||"{}")); } catch (_) { return defaults; }
+  }
+  const state = { token:null, user:null, store:null, orders:[], products:[], page:"dashboard", selectedProduct:null, busy:false, poll:null, loading:false, earnings:null, feedbacks:[], securityContext:{customers:[],riders:[]}, pickupCodes:{}, seenOrderIds:new Set(), primedOrders:false, safeMarkedOrderIds:new Set(), reportedOrderIds:new Set(), securityPrefs:readSecurityPrefs(), ledgerFilter:"all" };
+  const titles = { dashboard:"Overview", orders:"Orders", products:"Products", inventory:"Inventory", earnings:"Earnings report", security:"Security center", profile:"Store profile", support:"Support & feedback" };
   const $ = (selector, scope=document) => scope.querySelector(selector);
   const $$ = (selector, scope=document) => Array.from(scope.querySelectorAll(selector));
   const esc = value => String(value == null ? "" : value).replace(/[&<>"']/g, ch => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[ch]));
@@ -151,7 +155,7 @@
   function renderShell() {
     const storeName=(state.store&&state.store.name)||"Store Partner";
     const isOpen=state.store && (state.store.is_open===1||state.store.is_open===true||state.store.is_open==="1");
-    root.innerHTML='<div class="layout"><aside class="sidebar"><div class="brand"><div class="brand-mark">C</div><div><h1>Chutki Store</h1><p>Partner desktop</p></div></div><div class="nav-label">Workspace</div>'+navButton("dashboard","▦","Overview")+navButton("orders","▤","Orders")+navButton("products","▧","Products & Inventory")+navButton("profile","◉","Store Profile")+'<div class="side-bottom">Connected to Chutki production services.<br>Store data is synced from the shared backend.</div></aside><section class="main"><header class="topbar"><div><div class="eyebrow">Store workspace</div><h2>'+esc(titles[state.page])+'</h2></div><div class="top-actions"><div class="store-pill"><span class="dot" style="background:'+(isOpen?"#22c55e":"#fbbf24")+'"></span>'+esc(storeName)+'</div><button class="btn subtle" id="refresh-all">Refresh</button><button class="btn subtle" id="logout">Sign out</button></div></header><main class="content" id="page-content">'+renderPage()+'</main></section></div>';
+    root.innerHTML='<div class="layout"><aside class="sidebar"><div class="brand"><div class="brand-mark">C</div><div><h1>Chutki Store</h1><p>Partner desktop</p></div></div><div class="nav-label">Workspace</div>'+navButton("dashboard","▦","Overview")+navButton("orders","▤","Orders")+navButton("products","▧","Products")+navButton("inventory","▥","Inventory")+navButton("earnings","₹","Earnings report")+navButton("security","盾","Security center")+navButton("profile","◉","Store Profile")+navButton("support","✉","Support & feedback")+'<div class="side-bottom">Connected to Chutki production services.<br>Store data is synced from the shared backend.</div></aside><section class="main"><header class="topbar"><div><div class="eyebrow">Store workspace</div><h2>'+esc(titles[state.page])+'</h2></div><div class="top-actions"><div class="store-pill"><span class="dot" style="background:'+(isOpen?"#22c55e":"#fbbf24")+'"></span>'+esc(storeName)+'</div><button class="btn subtle" id="refresh-all">Refresh</button><button class="btn subtle" id="logout">Sign out</button></div></header><main class="content" id="page-content">'+renderPage()+'</main></section></div>';
     $$("[data-nav]").forEach(button=>button.addEventListener("click",()=>{
       state.page=button.dataset.nav;state.selectedProduct=null;renderShell();
     }));
@@ -162,7 +166,11 @@
   function renderPage() {
     if (state.page==="orders") return renderOrdersPage();
     if (state.page==="products") return renderProductsPage();
+    if (state.page==="inventory") return renderInventoryPage();
+    if (state.page==="earnings") return renderEarningsPage();
+    if (state.page==="security") return renderSecurityPage();
     if (state.page==="profile") return renderProfilePage();
+    if (state.page==="support") return renderSupportPage();
     return renderDashboardPage();
   }
   function renderDashboardPage() {
