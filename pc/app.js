@@ -119,29 +119,64 @@
     renderLogin("You have been signed out.");
   }
   function renderLogin(message) {
-    root.innerHTML='<main class="login-page"><section class="login-card"><div class="login-mark">C</div><h1>Chutki Store</h1><p>Secure Store Partner desktop panel. Sign in with your existing Store account.</p>'+(message?'<div class="notice">'+esc(message)+'</div>':'')+'<form id="login-form"><div class="field"><label for="login-email">Email address</label><input id="login-email" name="email" type="email" autocomplete="username" required placeholder="store@example.com"></div><div class="field"><label for="login-password">Password</label><input id="login-password" name="password" type="password" autocomplete="current-password" required placeholder="Enter password"></div><button class="btn primary" id="login-submit" type="submit">Sign in securely</button><p class="small-text muted" id="login-help">Only approved Store Partner accounts can access orders and products.</p></form></section></main>';
+    root.innerHTML='<main class="login-page"><section class="login-card"><div class="login-mark">C</div><h1>Chutki Store</h1><p>Secure Store Partner desktop panel. Sign in with your existing Store account.</p>'+(message?'<div class="notice">'+esc(message)+'</div>':'')+'<form id="login-form"><div class="field"><label for="login-email">Email address</label><input id="login-email" name="email" type="email" autocomplete="username" required placeholder="store@example.com"></div><div class="field"><label for="login-password">Password</label><input id="login-password" name="password" type="password" autocomplete="current-password" required placeholder="Enter password"></div><button class="btn primary" id="login-submit" type="submit">Sign in securely</button><div class="row between" style="margin-top:14px"><button type="button" class="link-button" id="forgot-password">Forgot password?</button></div><p class="small-text muted" id="login-help">Only approved Store Partner accounts can access orders and products.</p></form></section></main>';
     const form=$("#login-form");
     form.addEventListener("submit",async event=>{
       event.preventDefault();
       const submit=$("#login-submit");submit.disabled=true;submit.textContent="Verifying…";
+      const email=$("#login-email").value.trim();
       try {
-        const email=$("#login-email").value.trim();
         const password=$("#login-password").value;
         const result=await fetchJson("/api/auth/login",{method:"POST",body:{email,password}},null);
         if (!result.token || !result.user || String(result.user.role||"").toLowerCase()!=="store") throw new Error("This account does not have Store Partner permission.");
         await persistToken(result.token);
         await verifySession();
-        if (!storeApproved(state.store)) {
-          renderApproval();
-          return;
-        }
+        if (!storeApproved(state.store)) { renderApproval(); return; }
         await openPanel();
       } catch(error) {
+        if(error.code==="EMAIL_VERIFICATION_REQUIRED"){
+          renderVerification(email,error.message||"Verify your Store email to continue.");
+          return;
+        }
         submit.disabled=false;submit.textContent="Sign in securely";
         toast(error.message||"Sign in failed.",true);
         $("#login-help").textContent=error.message||"Sign in failed. Please try again.";
       }
     });
+    $("#forgot-password").addEventListener("click",()=>renderForgotPassword($("#login-email").value.trim()));
+  }
+  function renderVerification(email,message) {
+    root.innerHTML='<main class="login-page"><section class="login-card"><div class="login-mark">C</div><h1>Verify Store email</h1><p>Enter the 6-digit verification code sent to '+esc(email)+'.</p><div class="notice">'+esc(message||"Email verification is required before login.")+'</div><form id="verify-form"><div class="field"><label>6-digit verification code</label><input name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required placeholder="000000"></div><button class="btn primary" type="submit" id="verify-submit">Verify email</button></form><div class="row between" style="margin-top:14px"><button class="link-button" id="resend-verification" type="button">Resend code</button><button class="link-button" id="back-login" type="button">Back to sign in</button></div></section></main>';
+    $("#verify-form").addEventListener("submit",async event=>{
+      event.preventDefault();
+      const button=$("#verify-submit"),code=new FormData(event.currentTarget).get("code");
+      button.disabled=true;button.textContent="Checking…";
+      try{
+        const result=await fetchJson("/api/auth/store/verify-email",{method:"POST",body:{email:email,code:String(code).trim()}},null);
+        if(!result.token)throw new Error("Verification did not return a secure session.");
+        await persistToken(result.token);await verifySession();
+        if(!storeApproved(state.store)){renderApproval();return;}
+        await openPanel();
+      }catch(error){toast(error.message||"Email verification failed.",true);button.disabled=false;button.textContent="Verify email";}
+    });
+    $("#resend-verification").addEventListener("click",async event=>{
+      const button=event.currentTarget;button.disabled=true;
+      try{await fetchJson("/api/auth/store/resend-verification",{method:"POST",body:{email:email}},null);toast("Verification code sent.");}
+      catch(error){toast(error.message||"Could not resend verification code.",true);}
+      finally{button.disabled=false;}
+    });
+    $("#back-login").addEventListener("click",()=>renderLogin("Sign in after email verification."));
+  }
+  function renderForgotPassword(email) {
+    root.innerHTML='<main class="login-page"><section class="login-card"><div class="login-mark">C</div><h1>Reset password</h1><p>Enter your Store account email. If it is registered, a reset link will be sent.</p><form id="reset-form"><div class="field"><label>Email address</label><input name="email" type="email" required value="'+esc(email||"")+'" placeholder="store@example.com"></div><button class="btn primary" id="reset-submit" type="submit">Send reset link</button></form><button type="button" class="link-button" id="reset-back" style="margin-top:16px">Back to sign in</button></section></main>';
+    $("#reset-form").addEventListener("submit",async event=>{
+      event.preventDefault();
+      const button=$("#reset-submit"),address=String(new FormData(event.currentTarget).get("email")||"").trim();
+      button.disabled=true;button.textContent="Sending…";
+      try{await fetchJson("/api/auth/forgot-password",{method:"POST",body:{email:address}},null);toast("Password reset request submitted. Check your email.");renderLogin("If the Store email is registered, a reset message has been sent.");}
+      catch(error){toast(error.message||"Password reset request failed.",true);button.disabled=false;button.textContent="Send reset link";}
+    });
+    $("#reset-back").addEventListener("click",()=>renderLogin(""));
   }
   function renderApproval() {
     const store=state.store||{};
