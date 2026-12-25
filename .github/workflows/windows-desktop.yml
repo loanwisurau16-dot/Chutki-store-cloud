@@ -37,7 +37,7 @@ jobs:
         run: node --check app.js; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; node --check main.cjs; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; node --check preload.cjs; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Install Electron and packaging tools
         working-directory: pc
-        run: npm install --no-audit --no-fund electron@${{ matrix.electron }} electron-builder@26.0.12
+        run: npm install --no-audit --no-fund electron@${{ matrix.electron }} electron-builder@26.18.1
       - name: Build Windows installer
         working-directory: pc
         run: npm run dist -- ${{ matrix.build_args }}
