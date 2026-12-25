@@ -282,21 +282,187 @@
     return '<div class="page-head"><div><h3>Support & feedback</h3><p>Send feedback to Admin and view previous replies.</p></div></div><section class="split"><article class="card"><h4 class="section-title">Send feedback to Admin</h4><form id="feedback-form"><div class="field"><label>Subject</label><input name="subject" maxlength="120" required placeholder="Order issue, app problem…"></div><div class="field" style="margin-top:14px"><label>Message</label><textarea name="message" maxlength="3000" required placeholder="Describe the issue clearly. Add an order ID if relevant."></textarea></div><div class="form-actions"><button class="btn primary" type="submit" id="send-feedback">Send to Admin</button></div></form></article><article class="card"><h4 class="section-title">Feedback history ('+list.length+')</h4>'+(list.length?'<div class="feedback-list">'+list.map(f=>'<div class="feedback-item"><div class="row between"><strong>'+esc(f.subject||"Feedback")+'</strong><span class="badge '+(String(f.status||"").toLowerCase()==="resolved"?"green":"yellow")+'">'+esc(f.status||"OPEN")+'</span></div><p>'+esc(f.message||"")+'</p>'+(f.adminReply?'<div class="notice">Admin reply: '+esc(f.adminReply)+'</div>':'<div class="small-text muted">Waiting for Admin reply.</div>')+'<div class="small-text muted">'+esc(dateText(f.createdAt||f.created_at))+'</div></div>').join("")+'</div>':'<div class="empty">No feedback messages yet.</div>')+'</article></section>';
   }
 
+
   function bindPage() {
-    $(".product-image").forEach(img=>img.addEventListener("error",()=>{img.style.visibility="hidden";}));
-    $("[data-go]").forEach(b=>b.addEventListener("click",()=>{state.page=b.dataset.go;renderShell();}));
+    $$(".product-image").forEach(img=>img.addEventListener("error",()=>{img.style.visibility="hidden";}));
+    $$("[data-go]").forEach(b=>b.addEventListener("click",()=>{state.page=b.dataset.go;renderShell();}));
     const duty=$("#duty-toggle");
     if(duty)duty.addEventListener("click",toggleDuty);
     $$("[data-order-action]").forEach(b=>b.addEventListener("click",()=>orderAction(b.dataset.id,b.dataset.orderAction,b)));
+    $$("[data-risk-action]").forEach(b=>b.addEventListener("click",()=>handleRiskAction(b.dataset.id,b.dataset.riskAction,b)));
+    $$("[data-print-kot]").forEach(b=>b.addEventListener("click",()=>printKot(b.dataset.printKot)));
+    $$("[data-copy-code]").forEach(b=>b.addEventListener("click",()=>copyPickupCode(b.dataset.copyCode)));
     const newProduct=$("#new-product"), cancelEdit=$("#cancel-edit");
     if(newProduct)newProduct.addEventListener("click",()=>{state.selectedProduct=null;renderShell();});
     if(cancelEdit)cancelEdit.addEventListener("click",()=>{state.selectedProduct=null;renderShell();});
-    const form=$("#product-form");
-    if(form)form.addEventListener("submit",saveProduct);
+    const productForm=$("#product-form");
+    if(productForm)productForm.addEventListener("submit",saveProduct);
     $$("[data-edit]").forEach(b=>b.addEventListener("click",()=>{state.selectedProduct=state.products.find(p=>String(p.id)===b.dataset.edit)||null;renderShell();}));
     $$("[data-stock-toggle]").forEach(b=>b.addEventListener("click",()=>toggleAvailability(b.dataset.stockToggle,b)));
     $$("[data-delete]").forEach(b=>b.addEventListener("click",()=>deleteProduct(b.dataset.delete,b)));
+    $$("[data-stock-save]").forEach(b=>b.addEventListener("click",()=>updateProductStock(b.dataset.stockSave,b)));
+    const profileForm=$("#profile-form");
+    if(profileForm)profileForm.addEventListener("submit",saveProfile);
+    const feedbackForm=$("#feedback-form");
+    if(feedbackForm)feedbackForm.addEventListener("submit",saveFeedback);
+    const orderSearch=$("#order-search"), orderFilter=$("#order-status-filter");
+    if(orderSearch)orderSearch.addEventListener("input",filterOrders);
+    if(orderFilter)orderFilter.addEventListener("change",filterOrders);
+    const productSearch=$("#product-search");
+    if(productSearch)productSearch.addEventListener("input",()=>{$$(".product-row").forEach(row=>row.hidden=!row.dataset.search.includes(productSearch.value.trim().toLowerCase()));});
+    const inventorySearch=$("#inventory-search"), inventoryFilter=$("#inventory-filter");
+    if(inventorySearch)inventorySearch.addEventListener("input",filterInventory);
+    if(inventoryFilter)inventoryFilter.addEventListener("change",filterInventory);
+    const ledgerFilter=$("#ledger-filter");
+    if(ledgerFilter)ledgerFilter.addEventListener("change",()=>{state.ledgerFilter=ledgerFilter.value;renderShell();});
+    const exportButton=$("#export-ledger");
+    if(exportButton)exportButton.addEventListener("click",exportLedgerCSV);
+    const refreshSecurity=$("#refresh-security");
+    if(refreshSecurity)refreshSecurity.addEventListener("click",async()=>{try{await loadSecurityContext();renderShell();}catch(e){toast(e.message||"Security data refresh failed.",true);}});
+    $$("[data-pref]").forEach(input=>input.addEventListener("change",()=>setSecurityPreference(input.dataset.pref,input.checked)));
+    const closeSafe=$("#close-store-safe");
+    if(closeSafe)closeSafe.addEventListener("click",closeStoreSafe);
   }
+  function filterOrders() {
+    const q=($("#order-search")?.value||"").trim().toLowerCase();
+    const status=$("#order-status-filter")?.value||"all";
+    $$(".order-card").forEach(card=>{card.hidden=(q&&!card.dataset.search.includes(q))||(status!=="all"&&card.dataset.status!==status);});
+  }
+  function filterInventory() {
+    const q=($("#inventory-search")?.value||"").trim().toLowerCase();
+    const filter=$("#inventory-filter")?.value||"all";
+    $$(".inventory-row").forEach(row=>{
+      const searchMatch=!q||row.dataset.search.includes(q);
+      const statusMatch=filter==="all"||row.dataset.stockState===filter||
+        (filter==="pending"&&row.dataset.approval!=="approved")||
+        (filter==="approved"&&row.dataset.approval==="approved");
+      row.hidden=!searchMatch||!statusMatch;
+    });
+  }
+  async function updateProductStock(id,button) {
+    const input=$('[data-stock-input="'+CSS.escape(String(id))+'"]');
+    const stock=Number(input?.value);
+    if(!Number.isInteger(stock)||stock<0||stock>1000000){toast("Stock must be a whole number between 0 and 10,00,000.",true);return;}
+    button.disabled=true;
+    try{
+      await api("/api/store/products/inventory",{method:"POST",body:{product_id:id,stock:stock}});
+      const product=state.products.find(p=>String(p.id)===String(id));
+      if(product)product.stock=stock;
+      toast("Stock quantity saved.");renderShell();
+    }catch(error){toast(error.message||"Stock update failed.",true);button.disabled=false;}
+  }
+  async function saveProfile(event) {
+    event.preventDefault();
+    const form=event.currentTarget,d=new FormData(form);
+    const name=String(d.get("name")||"").trim();
+    const address=String(d.get("address")||"").trim();
+    const phone=String(d.get("phone")||"").replace(/\D/g,"").slice(-10);
+    const open=String(d.get("open_time")||""),close=String(d.get("close_time")||"");
+    const latText=String(d.get("latitude")||"").trim(),lngText=String(d.get("longitude")||"").trim();
+    const pct=Number(d.get("discount_percent")),minimum=Number(d.get("discount_min_order"));
+    if(!name||!address||phone.length!==10){toast("Enter Store name, address and a valid 10-digit phone number.",true);return;}
+    if(!open||!close||open===close){toast("Select different opening and closing times.",true);return;}
+    if(!Number.isInteger(pct)||pct<0||pct>80||!Number.isFinite(minimum)||minimum<0||minimum>10000){toast("Discount must be 0–80% and minimum order ₹0–₹10,000.",true);return;}
+    if(Boolean(latText)!==Boolean(lngText)){toast("Enter both GPS coordinates or leave both blank.",true);return;}
+    const lat=latText===""?null:Number(latText),lng=lngText===""?null:Number(lngText);
+    if(lat!==null&&(!Number.isFinite(lat)||lat< -90||lat>90)){toast("Invalid GPS latitude.",true);return;}
+    if(lng!==null&&(!Number.isFinite(lng)||lng< -180||lng>180)){toast("Invalid GPS longitude.",true);return;}
+    const current=state.store||{};
+    const locationLink=lat===null?(current.location_link||""):"https://www.google.com/maps?q="+lat+","+lng;
+    const payload={name:name,address:address,phone:phone,cuisine:String(d.get("cuisine")||"").trim(),upi_id:String(current.upi_id||""),hours:open+"-"+close,image_url:String(d.get("image_url")||"preset:grocery"),location_link:locationLink,store_discount_percent:pct,store_discount_min_order:minimum};
+    if(lat!==null){payload.latitude=lat;payload.longitude=lng;}
+    const button=$("#save-profile");if(button){button.disabled=true;button.textContent="Saving…";}
+    try{
+      await api("/api/store/profile",{method:"PUT",body:payload});
+      await loadStoreProfile();toast("Store profile, offers, hours and location saved.");renderShell();
+    }catch(error){toast(error.message||"Store profile save failed.",true);if(button){button.disabled=false;button.textContent="Save Store profile";}}
+  }
+  async function saveFeedback(event) {
+    event.preventDefault();
+    const form=event.currentTarget,d=new FormData(form);
+    const subject=String(d.get("subject")||"").trim(),message=String(d.get("message")||"").trim();
+    if(!subject||!message){toast("Enter a subject and message.",true);return;}
+    const button=$("#send-feedback");if(button){button.disabled=true;button.textContent="Sending…";}
+    try{
+      await api("/api/store/feedback",{method:"POST",body:{subject:subject,message:message}});
+      await loadFeedback();toast("Feedback sent to Admin.");renderShell();
+    }catch(error){toast(error.message||"Feedback could not be sent.",true);if(button){button.disabled=false;button.textContent="Send to Admin";}}
+  }
+  async function loadEarnings() {
+    const data=await api("/api/store/earnings");
+    state.earnings=data||null;
+  }
+  async function loadSecurityContext() {
+    const data=await api("/api/store/security-context");
+    state.securityContext={customers:Array.isArray(data.customers)?data.customers:[],riders:Array.isArray(data.riders)?data.riders:[]};
+  }
+  async function loadFeedback() {
+    const data=await api("/api/store/feedback");
+    state.feedbacks=Array.isArray(data.feedbacks)?data.feedbacks:[];
+  }
+  async function setSecurityPreference(key,value) {
+    if(!Object.prototype.hasOwnProperty.call(state.securityPrefs,key))return;
+    state.securityPrefs[key]=Boolean(value);
+    try{localStorage.setItem("chutki_store_pc_security",JSON.stringify(state.securityPrefs));}catch(_){}
+    if(key==="desktopNotifications"&&value&&"Notification" in window&&Notification.permission==="default"){
+      try{await Notification.requestPermission();}catch(_){}
+      if(Notification.permission!=="granted")state.securityPrefs.desktopNotifications=false;
+    }
+    renderShell();
+  }
+  async function handleRiskAction(id,action,button) {
+    const order=state.orders.find(o=>String(o.id)===String(id));if(!order)return;
+    button.disabled=true;
+    try{
+      if(action==="report"){
+        const risk=assessOrderRisk(order);
+        const reason=window.prompt("Reason for reporting this order to Admin:",risk.reasons.join(" · ")||"Suspicious order; please review");
+        if(reason===null){button.disabled=false;return;}
+        if(!reason.trim()){toast("Enter a report reason.",true);button.disabled=false;return;}
+        const result=await api("/api/store/security/report",{method:"POST",body:{order_id:String(id),customer_id:String(order.customer_id||""),phone:String(order.customer_phone||""),reason:reason.trim(),risk_score:risk.score}});
+        state.reportedOrderIds.add(String(id));toast("Security report sent to Admin. Reference: "+String(result.reportId||"submitted"));
+      }else{
+        await api("/api/store/security/clear",{method:"POST",body:{order_id:String(id)}});
+        state.safeMarkedOrderIds.add(String(id));state.reportedOrderIds.delete(String(id));toast("Order marked as verified safe.");
+      }
+      await loadSecurityContext();renderShell();
+    }catch(error){toast(error.message||"Security action failed.",true);button.disabled=false;}
+  }
+  async function closeStoreSafe() {
+    if(!window.confirm("Close this Store in the customer app now?"))return;
+    const button=$("#close-store-safe");if(button)button.disabled=true;
+    try{
+      const result=await api("/api/store/open-status",{method:"POST",body:{is_open:false}});
+      state.store.is_open=result.is_open===true||result.is_open===1?1:0;
+      toast("Store is closed in customer app.");renderShell();
+    }catch(error){toast(error.message||"Could not close Store.",true);if(button)button.disabled=false;}
+  }
+  function exportLedgerCSV() {
+    const rows=(state.earnings&&Array.isArray(state.earnings.ledger))?state.earnings.ledger:[];
+    const headers=["Order ID","Order status","Payment status","Ledger status","Gross amount paise","Commission paise","Store share paise","Created at"];
+    const csv=[headers].concat(rows.map(r=>[r.orderId,r.orderStatus,r.paymentStatus,r.ledgerStatus,r.grossAmount||r.pendingGrossAmount||0,r.commissionAmount||r.pendingCommissionAmount||0,r.storeEarning||r.pendingStoreEarning||0,r.createdAt]))
+      .map(row=>row.map(value=>'"'+String(value==null?"":value).replace(/"/g,'""')+'"').join(",")).join("\r\n");
+    const blob=new Blob([csv],{type:"text/csv;charset=utf-8"});
+    const url=URL.createObjectURL(blob),a=document.createElement("a");
+    a.href=url;a.download="chutki-store-earnings-ledger.csv";document.body.appendChild(a);a.click();a.remove();URL.revokeObjectURL(url);
+    toast("Earnings CSV exported.");
+  }
+  function printKot(id) {
+    const order=state.orders.find(o=>String(o.id)===String(id));if(!order)return;
+    const items=Array.isArray(order.items)?order.items:[];
+    const html='<!doctype html><html><head><title>KOT '+esc(order.id)+'</title><style>body{font:14px Arial;padding:20px;color:#000}h1,h2{text-align:center}table{width:100%;border-collapse:collapse}td,th{border-bottom:1px solid #ddd;padding:9px;text-align:left}.total{font-weight:bold}</style></head><body><h1>'+esc(state.store?.name||"Chutki Store")+'</h1><h2>KITCHEN ORDER TICKET</h2><hr><strong>Order #'+esc(order.id)+'</strong><p>'+esc(dateText(order.created_at))+'</p><p>Customer: '+esc(order.customer_name||order.customer_id||"Customer")+'<br>Phone: '+esc(order.customer_phone||"—")+'</p><p>Address: '+esc(order.customer_address||"—")+'</p><hr><table><thead><tr><th>Item</th><th>Qty</th></tr></thead><tbody>'+items.map(i=>'<tr><td>'+esc(i.product_name||"Product")+'</td><td>'+Number(i.quantity||1)+'</td></tr>').join("")+'</tbody></table><hr><p>Status: '+esc(order.status||"")+'</p><p class="total">Pickup code is not printed on the KOT.</p><script>window.onload=function(){window.print();};<\/script></body></html>';
+    const w=window.open("","_blank","width=700,height=800");
+    if(!w){toast("Allow pop-ups to print the KOT.",true);return;}
+    w.document.open();w.document.write(html);w.document.close();
+  }
+  async function copyPickupCode(id) {
+    const order=state.orders.find(o=>String(o.id)===String(id));
+    const code=state.pickupCodes[id]||(order&&order.pickup_code)||"";
+    if(!code){toast("Pickup code is not available.",true);return;}
+    try{await navigator.clipboard.writeText(String(code));toast("Pickup code copied. Share only with the assigned Rider.");}
+    catch(_){window.prompt("Copy this Store pickup code. Share it only with the assigned Rider:",String(code));}
+  }
+
   async function loadOrders() {
     const data=await api("/api/store/orders");
     state.orders=Array.isArray(data.orders)?data.orders:[];
