@@ -184,20 +184,39 @@
   }
   function renderOrdersPage() {
     const orders=state.orders;
-    return '<div class="page-head"><div><h3>Orders</h3><p>Review new orders and update preparation status.</p></div><span class="badge blue">'+orders.length+' loaded</span></div><div class="notice">Pickup codes are sensitive. Share a code only with the assigned Rider when they arrive at your Store.</div>'+(orders.length?'<div class="order-list">'+orders.map(orderCard).join("")+'</div>':'<div class="empty">No Store orders found.</div>');
+    return '<div class="page-head"><div><h3>Orders</h3><p>Search and filter orders, print KOT and manage Rider hand-off.</p></div><span class="badge blue">'+orders.length+' loaded</span></div><div class="notice">Pickup codes are sensitive. Share a code only with the assigned Rider when they arrive at your Store. Codes are never printed on KOT.</div><div class="toolbar card"><div class="field"><label>Search orders</label><input id="order-search" type="search" placeholder="Order ID, customer phone, address, Rider…"></div><div class="field"><label>Status</label><select id="order-status-filter"><option value="all">All statuses</option><option value="placed">New / Placed</option><option value="confirmed">Accepted</option><option value="preparing">Preparing</option><option value="ready_for_pickup">Ready for pickup</option><option value="delivered">Delivered</option><option value="cancelled">Cancelled</option><option value="rejected">Rejected</option></select></div></div>'+(orders.length?'<div class="order-list">'+orders.map(orderCard).join("")+'</div>':'<div class="empty">No Store orders found.</div>');
   }
-  function orderCard(order) {
+    function orderCard(order) {
     const status=String(order.status||"").toLowerCase();
     const items=Array.isArray(order.items)?order.items:[];
-    const itemText=items.map(item=>esc(item.product_name||"Product")+" × "+Number(item.quantity||1)).join(" · ");
+    const itemText=items.map(item=>esc(item.product_name||"Product")+" × "+Number(item.quantity||1)+" ("+money(item.unit_price_paise||0)+")").join(" · ");
+    const riderName=order.rider_name||"";
+    const riderPhone=order.rider_phone||"";
+    const phone=order.customer_phone||"";
+    const pickup=state.pickupCodes[String(order.id)]||order.pickup_code||"";
+    const risk=assessOrderRisk(order);
+    const lat=Number(order.delivery_latitude),lng=Number(order.delivery_longitude);
+    const mapUrl=Number.isFinite(lat)&&Number.isFinite(lng)&&Math.abs(lat)>0&&Math.abs(lng)>0
+      ? "https://www.google.com/maps/dir/?api=1&destination="+encodeURIComponent(lat+","+lng)
+      : (order.customer_address?"https://www.google.com/maps/search/?api=1&query="+encodeURIComponent(order.customer_address):"");
+    const searchText=[order.id,order.customer_id,phone,order.customer_address,riderName,riderPhone,itemText].join(" ").toLowerCase();
     let buttons="";
     if(status==="placed") buttons+='<button class="btn primary small" data-order-action="accept" data-id="'+esc(order.id)+'">Accept order</button><button class="btn danger small" data-order-action="reject" data-id="'+esc(order.id)+'">Reject</button>';
     if(status==="confirmed") buttons+='<button class="btn primary small" data-order-action="prepare" data-id="'+esc(order.id)+'">Start preparing</button><button class="btn danger small" data-order-action="reject" data-id="'+esc(order.id)+'">Reject</button>';
     if(status==="preparing") buttons+='<button class="btn primary small" data-order-action="ready" data-id="'+esc(order.id)+'">Mark ready for pickup</button>';
-    if(status==="ready_for_pickup") buttons+='<span class="muted small-text">Waiting for Rider pickup verification</span>';
-    return '<article class="order-card"><div class="order-top"><div><div class="order-id">Order #'+esc(order.id)+'</div><div class="order-meta">Placed: '+esc(dateText(order.created_at))+'<br>Customer: '+esc(order.customer_name||"Customer")+' · '+esc(order.customer_phone||"No phone")+'<br>Delivery address: '+esc(order.customer_address||"Not provided")+'</div></div><div style="text-align:right"><span class="badge '+statusClass(status)+'">'+esc(status)+'</span><div style="font-size:17px;font-weight:850;margin-top:10px">'+money(order.total_paise)+'</div></div></div><div class="order-items">'+(itemText||"Items not available")+'</div><div class="order-actions">'+buttons+'</div></article>';
+    if(status==="ready_for_pickup"&&!order.pickup_verified_at) buttons+='<button class="btn small" data-order-action="reissue" data-id="'+esc(order.id)+'">Reissue pickup code</button>';
+    if(status==="ready_for_pickup"&&order.rider_accepted) buttons+='<span class="badge blue">Rider accepted</span>';
+    buttons+='<button class="btn small" data-print-kot="'+esc(order.id)+'">Print KOT</button>';
+    if(phone)buttons+='<a class="btn small" href="tel:'+esc(phone)+'">Call customer</a>';
+    if(mapUrl)buttons+='<a class="btn small" href="'+esc(mapUrl)+'" target="_blank" rel="noreferrer">Open map</a>';
+    if(riderPhone)buttons+='<a class="btn small" href="tel:'+esc(riderPhone)+'">Call Rider</a><a class="btn small" href="https://wa.me/'+esc(riderPhone.replace(/\D/g,""))+'" target="_blank" rel="noreferrer">WhatsApp Rider</a>';
+    if(risk.score>=35&&!state.reportedOrderIds.has(String(order.id)))buttons+='<button class="btn danger small" data-risk-action="report" data-id="'+esc(order.id)+'">Report suspicious order</button>';
+    if(state.reportedOrderIds.has(String(order.id)))buttons+='<span class="badge yellow">Reported to Admin</span>';
+    if(state.safeMarkedOrderIds.has(String(order.id)))buttons+='<span class="badge green">Marked safe</span>';
+    else if(risk.score>=20)buttons+='<button class="btn small" data-risk-action="safe" data-id="'+esc(order.id)+'">Mark safe</button>';
+    return '<article class="order-card" data-status="'+esc(status)+'" data-search="'+esc(searchText)+'"><div class="order-top"><div><div class="order-id">Order #'+esc(order.id)+'</div><div class="order-meta">Placed: '+esc(dateText(order.created_at))+'<br>Customer: '+esc(order.customer_name||order.customer_id||"Customer")+' · '+esc(phone||"No phone")+'<br>Delivery address: '+esc(order.customer_address||"Not provided")+(riderName?"<br>Rider: "+esc(riderName)+" · "+esc(riderPhone||"No phone"):"")+'</div></div><div style="text-align:right"><span class="badge '+statusClass(status)+'">'+esc(status.replace(/_/g," "))+'</span><div style="font-size:17px;font-weight:850;margin-top:10px">'+money(order.total_paise)+'</div>'+(risk.score>=35?'<div class="badge red" style="margin-top:8px">Risk '+risk.score+'/100</div>':'')+'</div></div><div class="order-items">'+(itemText||"Items not available")+'</div>'+(pickup&&["confirmed","preparing","ready_for_pickup"].includes(status)?'<div class="pickup-panel"><strong>Store pickup code</strong><span class="pickup-code">'+esc(pickup)+'</span><button class="btn small" data-copy-code="'+esc(order.id)+'">Copy code</button><p class="small-text muted">Share only with the assigned Rider at your Store.</p></div>':'')+(risk.reasons.length?'<div class="notice warning">'+esc(risk.reasons.join(" · "))+'</div>':'')+'<div class="order-actions">'+buttons+'</div></article>';
   }
-  function resolveImageUrl(raw) {
+    function resolveImageUrl(raw) {
     const value=String(raw||"").trim();
     if(/^https:\/\//i.test(value)) return value;
     if(value.startsWith("/api/")) return API+value;
@@ -216,7 +235,7 @@
   function productRow(p) {
     const safeImage=resolveImageUrl(p.image_key);
     const available=p.available===1||p.available===true||p.available==="1";
-    return '<div class="product-row"><img class="product-image" src="'+esc(safeImage)+'" alt=""><div><div class="product-name">'+esc(p.name)+'</div><div class="product-meta">'+esc(p.category||"Uncategorised")+' · '+money(p.price_paise)+' · Stock '+(p.stock==null?"—":Number(p.stock))+'</div><div style="margin-top:7px"><span class="badge '+(available?"green":"grey")+'">'+(available?"Available":"Hidden")+'</span> <span class="badge '+(String(p.approval_status||"").toLowerCase()==="approved"?"green":"yellow")+'">'+esc(p.approval_status||"pending")+'</span></div></div><div class="product-controls"><button class="btn small" data-edit="'+esc(p.id)+'">Edit</button><button class="btn small" data-stock-toggle="'+esc(p.id)+'">'+(available?"Hide":"Show")+'</button><button class="btn danger small" data-delete="'+esc(p.id)+'">Delete</button></div></div>';
+    return '<div class="product-row" data-search="'+esc([p.name,p.category,p.search_keywords,p.id].join(" ").toLowerCase())+'"><img class="product-image" src="'+esc(safeImage)+'" alt=""><div><div class="product-name">'+esc(p.name)+'</div><div class="product-meta">'+esc(p.category||"Uncategorised")+' · '+money(p.price_paise)+' · Stock '+(p.stock==null?"—":Number(p.stock))+'</div><div style="margin-top:7px"><span class="badge '+(available?"green":"grey")+'">'+(available?"Available":"Hidden")+'</span> <span class="badge '+(String(p.approval_status||"").toLowerCase()==="approved"?"green":"yellow")+'">'+esc(p.approval_status||"pending")+'</span></div></div><div class="product-controls"><button class="btn small" data-edit="'+esc(p.id)+'">Edit</button><button class="btn small" data-stock-toggle="'+esc(p.id)+'">'+(available?"Hide":"Show")+'</button><button class="btn danger small" data-delete="'+esc(p.id)+'">Delete</button></div></div>';
   }
   function renderProfilePage() {
     const s=state.store||{};
@@ -465,10 +484,22 @@
 
   async function loadOrders() {
     const data=await api("/api/store/orders");
-    state.orders=Array.isArray(data.orders)?data.orders:[];
+    const next=Array.isArray(data.orders)?data.orders:[];
+    if(state.primedOrders){
+      next.filter(o=>String(o.status||"").toLowerCase()==="placed"&&!state.seenOrderIds.has(String(o.id))).forEach(notifyNewOrder);
+    }
+    state.orders=next;
     state.orders.sort((a,b)=>new Date(b.created_at||0)-new Date(a.created_at||0));
+    state.orders.forEach(o=>{if(o.pickup_code)state.pickupCodes[String(o.id)]=o.pickup_code;});
+    state.seenOrderIds=new Set(state.orders.map(o=>String(o.id)));
   }
-  async function loadProducts() {
+  function notifyNewOrder(order) {
+    toast("New order received: #"+String(order.id).slice(-8));
+    if(state.securityPrefs.desktopNotifications&&"Notification" in window&&Notification.permission==="granted"){
+      try{new Notification("New Chutki Store order",{body:"Order #"+String(order.id).slice(-8)+" · "+money(order.total_paise)});}catch(_){}
+    }
+  }
+    async function loadProducts() {
     const data=await api("/api/store/products");
     state.products=Array.isArray(data.products)?data.products:[];
   }
@@ -480,7 +511,7 @@
     if(state.loading)return;
     state.loading=true;
     try {
-      const results=await Promise.allSettled([loadOrders(),loadProducts(),loadStoreProfile()]);
+      const results=await Promise.allSettled([loadOrders(),loadProducts(),loadStoreProfile(),loadEarnings(),loadSecurityContext(),loadFeedback()]);
       const failures=results.filter(r=>r.status==="rejected");
       if(failures.length) {
         const first=failures[0].reason;
@@ -497,6 +528,8 @@
   }
   function startPolling() {
     stopPolling();
+    state.seenOrderIds=new Set(state.orders.map(o=>String(o.id)));
+    state.primedOrders=true;
     state.poll=setInterval(async()=>{
       if(document.hidden||state.loading||!state.token)return;
       try { await Promise.all([loadOrders(),loadProducts(),loadStoreProfile()]);renderShell(); }
@@ -530,11 +563,12 @@
       let result;
       if(action==="accept") result=await api("/api/store/orders/status",{method:"POST",body:{order_id:id,status:"confirmed"}});
       if(action==="prepare") result=await api("/api/store/orders/status",{method:"POST",body:{order_id:id,status:"preparing"}});
-      if(action==="ready") result=await api("/api/store/orders/ready-for-pickup",{method:"POST",body:{order_id:id}});
+      if(action==="ready"||action==="reissue") result=await api("/api/store/orders/ready-for-pickup",{method:"POST",body:{order_id:id}});
       if(action==="reject") result=await api("/api/store/orders/reject",{method:"POST",body:{order_id:id,reason:rejectReason}});
       if(result&&result.pickup_code) {
-        toast("Pickup code: "+result.pickup_code+". Share only with the assigned Rider at your Store.");
-      } else toast(action==="accept"?"Order accepted.":action==="prepare"?"Preparation started.":action==="ready"?"Order marked ready for pickup.":"Order rejected.");
+        state.pickupCodes[String(id)]=result.pickup_code;
+        toast("Pickup code issued. Share only with the assigned Rider at your Store.");
+      } else toast(action==="accept"?"Order accepted.":action==="prepare"?"Preparation started.":(action==="ready"||action==="reissue")?"Order marked ready for pickup.":"Order rejected.");
       await loadOrders();renderShell();
     } catch(error){toast(error.message||"Order update failed.",true);button.disabled=false;}
   }
