@@ -21,8 +21,10 @@ jobs:
         include:
           - flavor: Windows-10-11
             electron: 45.8.2
+            build_args: --x64
           - flavor: Windows-7-Legacy
             electron: 22.3.27
+            build_args: --x64 --ia32
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -32,13 +34,13 @@ jobs:
           node-version: 22
       - name: Check Store desktop source syntax
         working-directory: pc
-        run: node --check app.js; node --check main.cjs; node --check preload.cjs
+        run: node --check app.js; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; node --check main.cjs; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; node --check preload.cjs; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Install Electron and packaging tools
         working-directory: pc
         run: npm install --no-audit --no-fund electron@${{ matrix.electron }} electron-builder@26.0.12
       - name: Build Windows installer
         working-directory: pc
-        run: npm run dist
+        run: npm run dist -- ${{ matrix.build_args }}
       - name: Upload installer
         uses: actions/upload-artifact@v4
         with:
