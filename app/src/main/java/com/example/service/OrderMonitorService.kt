@@ -143,6 +143,8 @@ class OrderMonitorService : Service() {
     override fun onDestroy() {
         monitorJob?.cancel()
         OrderAlertManager.stopLoudRinging(this)
+        // Remove the foreground monitor notification even when Android stops the service directly.
+        ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
         runCatching { unregisterReceiver(appStateReceiver) }
         serviceScope.cancel()
         super.onDestroy()
