@@ -189,17 +189,26 @@
     if(status==="ready_for_pickup") buttons+='<span class="muted small-text">Waiting for Rider pickup verification</span>';
     return '<article class="order-card"><div class="order-top"><div><div class="order-id">Order #'+esc(order.id)+'</div><div class="order-meta">Placed: '+esc(dateText(order.created_at))+'<br>Customer: '+esc(order.customer_name||"Customer")+' · '+esc(order.customer_phone||"No phone")+'<br>Delivery address: '+esc(order.customer_address||"Not provided")+'</div></div><div style="text-align:right"><span class="badge '+statusClass(status)+'">'+esc(status)+'</span><div style="font-size:17px;font-weight:850;margin-top:10px">'+money(order.total_paise)+'</div></div></div><div class="order-items">'+(itemText||"Items not available")+'</div><div class="order-actions">'+buttons+'</div></article>';
   }
+  function resolveImageUrl(raw) {
+    const value=String(raw||"").trim();
+    if(/^https:\/\//i.test(value)) return value;
+    if(value.startsWith("/api/")) return API+value;
+    if(value.startsWith("api/")) return API+"/"+value;
+    if(/^products\/[A-Za-z0-9_-]+\/[A-Fa-f0-9-]+\.(jpg|png|webp)$/i.test(value)) {
+      return API+"/api/product-images/"+value.split("/").map(encodeURIComponent).join("/");
+    }
+    return "";
+  }
   function renderProductsPage() {
     const selected=state.selectedProduct;
     const p=selected||{};
-    const image=String(p.image_key||"");
+    const image=resolveImageUrl(p.image_key);
     return '<div class="page-head"><div><h3>Products & Inventory</h3><p>Add products, update stock and control product availability.</p></div><button class="btn primary" id="new-product">Add product</button></div><section class="split"><article class="card"><h4 class="section-title">Your catalog ('+state.products.length+')</h4>'+(state.products.length?'<div class="product-list">'+state.products.map(productRow).join("")+'</div>':'<div class="empty">No products in this Store catalog yet.</div>')+'</article><article class="card"><div class="row between"><h4 class="section-title">'+(selected?"Edit product":"Add a product")+'</h4>'+(selected?'<button class="btn small" id="cancel-edit">New</button>':'')+'</div><form id="product-form"><div class="form-grid"><div class="field full"><label>Product name</label><input name="name" required maxlength="100" value="'+esc(p.name||"")+'" placeholder="Product name"></div><div class="field"><label>Category</label><input name="category" required maxlength="60" value="'+esc(p.category||"")+'" placeholder="Grocery, Fruits…"></div><div class="field"><label>Selling price (₹)</label><input name="price" type="number" min="0.01" step="0.01" required value="'+(p.price_paise!=null?Number(p.price_paise)/100:"")+'"></div><div class="field"><label>MRP (₹)</label><input name="mrp" type="number" min="0.01" step="0.01" value="'+(p.mrp_paise!=null?Number(p.mrp_paise)/100:"")+'"></div><div class="field"><label>Stock quantity</label><input name="stock" type="number" min="0" max="1000000" step="1" required value="'+(p.stock!=null?Number(p.stock):0)+'"></div><div class="field full"><label>Description</label><textarea name="description" maxlength="240">'+esc(p.description||"")+'</textarea></div><div class="field full"><label>Search keywords</label><input name="keywords" maxlength="300" value="'+esc(p.search_keywords||"")+'"></div><div class="field full"><label>Product image URL (HTTPS)</label><input name="image" type="url" value="'+esc(image)+'" placeholder="https://…"></div><div class="field full"><label>Or upload a product image (JPEG, PNG or WebP; maximum 512 KB)</label><input name="image_file" type="file" accept="image/jpeg,image/png,image/webp"></div><div class="field full"><label class="row"><input name="available" type="checkbox" style="width:auto" '+(selected?(p.available===1||p.available===true||p.available==="1"?"checked":""):"checked")+'> Product available to customers</label></div></div><div class="form-actions"><button type="submit" class="btn primary" id="save-product">'+(selected?"Save changes":"Create product")+'</button></div></form></article></section>';
   }
   function productRow(p) {
-    const image=String(p.image_key||"");
-    const safeImage=image.startsWith("https://")?image:"";
+    const safeImage=resolveImageUrl(p.image_key);
     const available=p.available===1||p.available===true||p.available==="1";
-    return '<div class="product-row"><img class="product-image" src="'+esc(safeImage)+'" alt="" onerror="this.style.visibility=\'hidden\'"><div><div class="product-name">'+esc(p.name)+'</div><div class="product-meta">'+esc(p.category||"Uncategorised")+' · '+money(p.price_paise)+' · Stock '+(p.stock==null?"—":Number(p.stock))+'</div><div style="margin-top:7px"><span class="badge '+(available?"green":"grey")+'">'+(available?"Available":"Hidden")+'</span> <span class="badge '+(String(p.approval_status||"").toLowerCase()==="approved"?"green":"yellow")+'">'+esc(p.approval_status||"pending")+'</span></div></div><div class="product-controls"><button class="btn small" data-edit="'+esc(p.id)+'">Edit</button><button class="btn small" data-stock-toggle="'+esc(p.id)+'">'+(available?"Hide":"Show")+'</button><button class="btn danger small" data-delete="'+esc(p.id)+'">Delete</button></div></div>';
+    return '<div class="product-row"><img class="product-image" src="'+esc(safeImage)+'" alt=""><div><div class="product-name">'+esc(p.name)+'</div><div class="product-meta">'+esc(p.category||"Uncategorised")+' · '+money(p.price_paise)+' · Stock '+(p.stock==null?"—":Number(p.stock))+'</div><div style="margin-top:7px"><span class="badge '+(available?"green":"grey")+'">'+(available?"Available":"Hidden")+'</span> <span class="badge '+(String(p.approval_status||"").toLowerCase()==="approved"?"green":"yellow")+'">'+esc(p.approval_status||"pending")+'</span></div></div><div class="product-controls"><button class="btn small" data-edit="'+esc(p.id)+'">Edit</button><button class="btn small" data-stock-toggle="'+esc(p.id)+'">'+(available?"Hide":"Show")+'</button><button class="btn danger small" data-delete="'+esc(p.id)+'">Delete</button></div></div>';
   }
   function renderProfilePage() {
     const s=state.store||{};
@@ -210,7 +219,8 @@
     return '<div class="page-head"><div><h3>Store profile</h3><p>Read-only account information from the verified Store profile.</p></div></div><div class="notice warning">Payment and payout settings are intentionally not included in this desktop panel.</div><article class="card"><div class="profile-grid">'+entries.map(e=>'<div class="profile-item"><div class="label">'+esc(e[0])+'</div><div class="value">'+esc(e[1]||"—")+'</div></div>').join("")+'</div></article>';
   }
   function bindPage() {
-    $$("[data-go]").forEach(b=>b.addEventListener("click",()=>{state.page=b.dataset.go;renderShell();}));
+    $(".product-image").forEach(img=>img.addEventListener("error",()=>{img.style.visibility="hidden";}));
+    $("[data-go]").forEach(b=>b.addEventListener("click",()=>{state.page=b.dataset.go;renderShell();}));
     const duty=$("#duty-toggle");
     if(duty)duty.addEventListener("click",toggleDuty);
     $$("[data-order-action]").forEach(b=>b.addEventListener("click",()=>orderAction(b.dataset.id,b.dataset.orderAction,b)));
