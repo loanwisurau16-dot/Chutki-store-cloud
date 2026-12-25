@@ -6,7 +6,7 @@
   "main": "main.cjs",
   "scripts": {
     "start": "electron .",
-    "dist": "electron-builder --win nsis --x64 --publish never"
+    "dist": "electron-builder --win nsis --publish never"
   },
   "devDependencies": {
     "electron": "45.8.2",
@@ -31,8 +31,7 @@
       "target": [
         {
           "target": "nsis",
-          "arch": ["x64"]
-        }
+                  }
       ],
       "requestedExecutionLevel": "asInvoker"
     },
