@@ -278,10 +278,12 @@
   async function orderAction(id,action,button) {
     const order=state.orders.find(o=>String(o.id)===String(id));
     if(!order)return;
+    let rejectReason="";
     if(action==="reject") {
       const reason=window.prompt("Reason for rejecting this order:","Item unavailable");
       if(reason===null)return;
-      if(!reason.trim()){toast("Please enter a rejection reason.",true);return;}
+      rejectReason=reason.trim();
+      if(!rejectReason){toast("Please enter a rejection reason.",true);return;}
     }
     button.disabled=true;
     try {
@@ -289,10 +291,7 @@
       if(action==="accept") result=await api("/api/store/orders/status",{method:"POST",body:{order_id:id,status:"confirmed"}});
       if(action==="prepare") result=await api("/api/store/orders/status",{method:"POST",body:{order_id:id,status:"preparing"}});
       if(action==="ready") result=await api("/api/store/orders/ready-for-pickup",{method:"POST",body:{order_id:id}});
-      if(action==="reject") {
-        const reason=window.__storeRejectReason||"";
-        result=await api("/api/store/orders/reject",{method:"POST",body:{order_id:id,reason}});
-      }
+      if(action==="reject") result=await api("/api/store/orders/reject",{method:"POST",body:{order_id:id,reason:rejectReason}});
       if(result&&result.pickup_code) {
         toast("Pickup code: "+result.pickup_code+". Share only with the assigned Rider at your Store.");
       } else toast(action==="accept"?"Order accepted.":action==="prepare"?"Preparation started.":action==="ready"?"Order marked ready for pickup.":"Order rejected.");
@@ -315,6 +314,7 @@
       toast("Enter a name, category, valid price and stock quantity.",true);return;
     }
     if(data.get("mrp") && (!Number.isFinite(mrp)||mrp<=0)){toast("Enter a valid MRP.",true);return;}
+    if(mrp<price){toast("MRP must be equal to or higher than the selling price.",true);return;}
     const button=$("#save-product");button.disabled=true;button.textContent="Saving…";
     try {
       let imageKey=image;
@@ -338,7 +338,10 @@
         toast("Product updated.");
       } else {
         payload.request_id=(window.crypto&&crypto.randomUUID)?crypto.randomUUID().replace(/-/g,""):("storepc"+Date.now()+Math.random().toString(36).slice(2,12));
-        await api("/api/store/products",{method:"POST",body:payload});
+        const created=await api("/api/store/products",{method:"POST",body:payload});
+        if(!payload.available && created.productId) {
+          await api("/api/store/products/inventory",{method:"POST",body:{product_id:created.productId,available:false}});
+        }
         toast("Product submitted for Admin verification.");
       }
       state.selectedProduct=null;await loadProducts();renderShell();
