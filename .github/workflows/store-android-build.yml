@@ -46,10 +46,13 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: Prepare Chutki Store Android logo and launcher icons
+      - name: Install Pillow for Android branding assets
+        run: python -m pip install --disable-pip-version-check --no-input Pillow
+      - name: Verify Android branding image inputs
         run: |
-          python -m pip install --disable-pip-version-check --no-input Pillow
-          python scripts/prepare_store_branding.py --android
+          python -c "from pathlib import Path; from PIL import Image; root=Path('.'); icon=root/'pc/assets/chutki-store-icon.png'; wordmark=root/'pc/assets/chutki-store-wordmark.png'; print('repo:', root.resolve()); print('icon:', icon.resolve(), icon.exists()); print('wordmark:', wordmark.resolve(), wordmark.exists()); Image.open(icon).verify(); Image.open(wordmark).verify(); print('Branding image inputs verified')"
+      - name: Prepare Chutki Store Android logo and launcher icons
+        run: python scripts/prepare_store_branding.py --android
       - name: Set up JDK 21
         uses: actions/setup-java@v4
         with:
@@ -449,7 +452,7 @@ jobs:
           path: app/build/reports/tests/testDebugUnitTest/
           if-no-files-found: ignore
       - name: Build debug APK
-        if: always()
+        if: success()
         run: gradle --no-daemon :app:assembleDebug
 
       - name: Verify Store APK package, version and signing identity
