@@ -106,7 +106,7 @@ import kotlinx.coroutines.withContext
 import java.util.Locale
 
 @Composable
-fun AuthScreen(
+// Chutki Store artwork is generated from pc/assets before Android builds.\nfun AuthScreen(
     isLoading: Boolean,
     authError: String,
     authSuccessMessage: String = "",
