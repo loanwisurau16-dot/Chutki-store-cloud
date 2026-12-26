@@ -7,6 +7,7 @@ on:
     branches: [main, store-cloudflare-d1-migration, beta]
     paths:
       - 'app/**'
+      - 'scripts/prepare_store_branding.py'
       - 'gradle/**'
       - 'build.gradle.kts'
       - 'settings.gradle.kts'
@@ -41,6 +42,14 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+      - name: Set up Python for Store branding assets
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Prepare Chutki Store Android logo and launcher icons
+        run: |
+          python -m pip install --disable-pip-version-check --no-input Pillow
+          python scripts/prepare_store_branding.py --android
       - name: Set up JDK 21
         uses: actions/setup-java@v4
         with:
