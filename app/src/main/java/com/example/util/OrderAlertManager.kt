@@ -244,7 +244,7 @@ object OrderAlertManager {
                 track.release()
                 error("Could not loop Store order chime")
             }
-            track.setVolume(0.82f)
+            track.setVolume(1.0f)
             track.play()
             chimeTrack = track
             true
@@ -309,7 +309,7 @@ object OrderAlertManager {
         }
 
         val peak = samples.maxOf { kotlin.math.abs(it) }.coerceAtLeast(0.0001)
-        val scale = 0.86 / peak
+        val scale = 0.98 / peak
         val pcm = ByteBuffer.allocate(totalSamples * 2).order(ByteOrder.LITTLE_ENDIAN)
         samples.forEach { sample ->
             val normalized = (sample * scale).coerceIn(-1.0, 1.0)
@@ -323,7 +323,7 @@ object OrderAlertManager {
             val am = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
             val current = am.getStreamVolume(AudioManager.STREAM_ALARM)
             val max = am.getStreamMaxVolume(AudioManager.STREAM_ALARM)
-            val target = (max * 0.85f).toInt().coerceAtLeast(1)
+            val target = max.coerceAtLeast(1)
             if (current < target) {
                 if (previousAlarmVolume == null) {
                     previousAlarmVolume = current

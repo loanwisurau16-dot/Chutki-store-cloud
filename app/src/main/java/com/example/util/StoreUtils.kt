@@ -328,7 +328,7 @@ object StoreUtils {
     fun playOrderChimePulse() {
         runCatching {
             val toneGen = sharedToneGenerator ?: synchronized(this) {
-                sharedToneGenerator ?: ToneGenerator(AudioManager.STREAM_NOTIFICATION, 90).also {
+                sharedToneGenerator ?: ToneGenerator(AudioManager.STREAM_ALARM, 100).also {
                     sharedToneGenerator = it
                 }
             }
